@@ -1755,8 +1755,9 @@ body.dark-mode .page-title{
                 @if(Auth::user()->photo)
     
                 <img
-                src="{{ asset('storage/profile/user_1.png') }}"
-                style="width:42px;height:42px;border-radius:50%;">
+                src="{{ asset('storage/' . Auth::user()->photo) }}"
+                alt="Foto profil {{ Auth::user()->name }}"
+                style="width:42px;height:42px;border-radius:50%;object-fit:cover;">
     
                 @else
     
@@ -1994,8 +1995,9 @@ TOPBAR
 
 
                     <img
-    src="{{ asset('storage/profile/user_1.png') }}"
-    style="width:42px;height:42px;border-radius:50%;">
+    src="{{ asset('storage/' . Auth::user()->photo) }}"
+    alt="Foto profil {{ Auth::user()->name }}"
+    style="width:42px;height:42px;border-radius:50%;object-fit:cover;">
 
                     @else
 

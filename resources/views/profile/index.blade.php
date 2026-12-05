@@ -84,7 +84,8 @@ href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.m
 
         @if(Auth::user()->photo)
 
-<img src="{{ Storage::url(Auth::user()->photo) }}"
+<img src="{{ asset('storage/' . Auth::user()->photo) }}"
+     alt="Foto profil {{ Auth::user()->name }}"
      style="
         width:55px;
         height:55px;
@@ -102,7 +103,6 @@ href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.m
         border-radius:50%;
         object-fit:cover;
      ">
-
 @endif
 
         <h3 class="mt-3">
