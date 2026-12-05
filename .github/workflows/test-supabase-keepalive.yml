@@ -23,6 +23,6 @@ jobs:
 
           response="$(curl --fail-with-body --silent --show-error --max-time 30 \
             --header "Authorization: Bearer ${CRON_SECRET}" \
-            "${VERCEL_APP_URL%/}/api/supabase-keepalive")"
+            "${VERCEL_APP_URL%/}/supabase-keepalive")"
 
           printf '%s\n' "$response" | jq -e '.status == "ok"'

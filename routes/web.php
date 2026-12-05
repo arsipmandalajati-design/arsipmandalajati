@@ -30,7 +30,7 @@ use App\Http\Controllers\Konfigurasi\AksesUserController;
 | HALAMAN AWAL
 |--------------------------------------------------------------------------
 */
-Route::get('/api/supabase-keepalive', function (Request $request) {
+Route::get('/supabase-keepalive', function (Request $request) {
     $secret = config('services.vercel.cron_secret');
 
     abort_unless(

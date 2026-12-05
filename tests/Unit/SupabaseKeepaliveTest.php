@@ -11,7 +11,7 @@ class SupabaseKeepaliveTest extends TestCase
         config(['services.vercel.cron_secret' => 'test-cron-secret']);
 
         $this->withToken('test-cron-secret')
-            ->getJson('/api/supabase-keepalive')
+            ->getJson('/supabase-keepalive')
             ->assertOk()
             ->assertExactJson(['status' => 'ok']);
     }
@@ -20,7 +20,7 @@ class SupabaseKeepaliveTest extends TestCase
     {
         config(['services.vercel.cron_secret' => 'test-cron-secret']);
 
-        $this->getJson('/api/supabase-keepalive')
+        $this->getJson('/supabase-keepalive')
             ->assertForbidden();
     }
 }

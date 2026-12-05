@@ -12,7 +12,7 @@
   ],
   "crons": [
     {
-      "path": "/api/supabase-keepalive",
+      "path": "/supabase-keepalive",
       "schedule": "0 0 * * *"
     }
   ],
