@@ -45,15 +45,15 @@
                     @if(Auth::user()->photo)
 
                         <img src="{{ asset('storage/'.Auth::user()->photo) }}"
+                             alt="Foto profil {{ Auth::user()->name }}"
+                             onerror="this.onerror=null;this.src='{{ asset('images/profile.png') }}';"
                              class="profile-avatar">
 
                     @else
 
-                        <div class="avatar-default">
-
-                            {{ strtoupper(substr(Auth::user()->name,0,1)) }}
-
-                        </div>
+                        <img src="{{ asset('images/profile.png') }}"
+                             alt="Foto profil default"
+                             class="profile-avatar">
 
                     @endif
 

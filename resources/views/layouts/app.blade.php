@@ -1757,13 +1757,14 @@ body.dark-mode .page-title{
                 <img
                 src="{{ asset('storage/' . Auth::user()->photo) }}"
                 alt="Foto profil {{ Auth::user()->name }}"
+                onerror="this.onerror=null;this.src='{{ asset('images/profile.png') }}';"
                 style="width:42px;height:42px;border-radius:50%;object-fit:cover;">
     
                 @else
     
                     <img
-                    src="https://ui-avatars.com/api/?name={{ urlencode(Auth::user()->name) }}&background=003844&color=ffffff"
-                    alt="Profile">
+                    src="{{ asset('images/profile.png') }}"
+                    alt="Foto profil default">
     
                 @endif
     
@@ -1997,13 +1998,15 @@ TOPBAR
                     <img
     src="{{ asset('storage/' . Auth::user()->photo) }}"
     alt="Foto profil {{ Auth::user()->name }}"
+    onerror="this.onerror=null;this.src='{{ asset('images/profile.png') }}';"
     style="width:42px;height:42px;border-radius:50%;object-fit:cover;">
 
                     @else
 
                     <img
 
-                        src="https://ui-avatars.com/api/?name={{ urlencode(Auth::user()->name) }}&background=003844&color=fff"
+                        src="{{ asset('images/profile.png') }}"
+                        alt="Foto profil default"
 
                         style="width:42px;height:42px;border-radius:50%;">
 

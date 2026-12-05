@@ -86,6 +86,7 @@ href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.m
 
 <img src="{{ asset('storage/' . Auth::user()->photo) }}"
      alt="Foto profil {{ Auth::user()->name }}"
+     onerror="this.onerror=null;this.src='{{ asset('images/profile.png') }}';"
      style="
         width:55px;
         height:55px;
@@ -96,7 +97,8 @@ href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.m
 
 @else
 
-<img src="https://ui-avatars.com/api/?name={{ urlencode(Auth::user()->name) }}&background=2563eb&color=fff&size=200"
+<img src="{{ asset('images/profile.png') }}"
+     alt="Foto profil default"
      style="
         width:55px;
         height:55px;
