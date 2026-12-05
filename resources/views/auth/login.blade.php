@@ -19,7 +19,7 @@
 
             <!-- LEFT -->
             <div class="left-side">
-                <img src="{{ asset(`images/logo.png`)}}" alt="Logo Kota Bandung" class="logo-kabupaten">
+                <img src="{{ asset('images/logo.png')}}" alt="Logo Kota Bandung" class="logo-kabupaten">
 
                 <h1 class="judul">
                     E - ARSIP
