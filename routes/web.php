@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 use App\Http\Controllers\DashboardController;
@@ -28,6 +30,21 @@ use App\Http\Controllers\Konfigurasi\AksesUserController;
 | HALAMAN AWAL
 |--------------------------------------------------------------------------
 */
+Route::get('/api/supabase-keepalive', function (Request $request) {
+    $secret = config('services.vercel.cron_secret');
+
+    abort_unless(
+        is_string($secret)
+        && $secret !== ''
+        && hash_equals($secret, (string) $request->bearerToken()),
+        403
+    );
+
+    DB::select('select 1');
+
+    return response()->json(['status' => 'ok']);
+});
+
 Route::redirect('/', '/login');
 
 /*

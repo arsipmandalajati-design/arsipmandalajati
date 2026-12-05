@@ -10,6 +10,12 @@
       "use": "@vercel/static"
     }
   ],
+  "crons": [
+    {
+      "path": "/api/supabase-keepalive",
+      "schedule": "0 0 * * *"
+    }
+  ],
   "routes": [
     {
       "src": "/build/(.*)",

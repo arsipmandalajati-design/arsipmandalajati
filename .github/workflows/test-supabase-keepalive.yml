@@ -1,0 +1,28 @@
+name: Test Supabase keepalive
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  test-keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call keepalive endpoint
+        env:
+          VERCEL_APP_URL: ${{ vars.VERCEL_APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$VERCEL_APP_URL" || -z "$CRON_SECRET" ]]; then
+            echo "Set VERCEL_APP_URL and CRON_SECRET in the GitHub repository settings." >&2
+            exit 1
+          fi
+
+          response="$(curl --fail-with-body --silent --show-error --max-time 30 \
+            --header "Authorization: Bearer ${CRON_SECRET}" \
+            "${VERCEL_APP_URL%/}/api/supabase-keepalive")"
+
+          printf '%s\n' "$response" | jq -e '.status == "ok"'
