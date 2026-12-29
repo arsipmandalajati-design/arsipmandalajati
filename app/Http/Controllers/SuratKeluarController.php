@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\SuratKeluar;
-use App\Models\KodeArsip; 
+use App\Models\KodeArsip;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -11,13 +11,30 @@ use Illuminate\Support\Facades\Auth;
 
 class SuratKeluarController extends Controller
 {
+    private function authorizeUnitAccess(SuratKeluar $suratKeluar): void
+    {
+        $user = Auth::user();
+        if (! $user) {
+            abort(403);
+        }
+
+        // Admin (1) & Camat (2) boleh akses lintas unit
+        if (in_array((int) $user->role_id, [1, 2], true)) {
+            return;
+        }
+
+        if (empty($user->unit_kerja_id) || (int) $suratKeluar->unit_kerja_id !== (int) $user->unit_kerja_id) {
+            abort(403, 'Anda tidak berhak mengakses data unit kerja lain.');
+        }
+    }
+
     public function index(Request $request)
     {
-        $query = SuratKeluar::with('kodearsip');
+        $query = SuratKeluar::with('kodearsip')->scopedByUnit();
 
-        if ($request->has('keyword') && $request->keyword != '') {
+        if ($request->filled('keyword')) {
             $keyword = $request->keyword;
-            $query->where(function($q) use ($keyword) {
+            $query->where(function ($q) use ($keyword) {
                 $q->where('nomor_surat', 'like', "%{$keyword}%")
                   ->orWhere('tujuan', 'like', "%{$keyword}%")
                   ->orWhere('perihal', 'like', "%{$keyword}%")
@@ -36,22 +53,39 @@ class SuratKeluarController extends Controller
 
     public function create()
     {
-        $kodearsip = KodeArsip::all(); 
+        $kodearsip = KodeArsip::all();
 
         return view('suratkeluar.create', compact('kodearsip'));
     }
 
     public function store(Request $request)
     {
-        $request->validate([
+        $user = Auth::user();
+        if (! $user) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
             'nomor_surat'   => 'required|string|max:255|unique:surat_keluars,nomor_surat',
             'tanggal_surat' => 'required|date',
             'tujuan'        => 'required|string|max:255',
             'judul'         => 'nullable|string|max:255',
             'perihal'       => 'nullable|string',
             'kode_arsip_id' => 'nullable|exists:kode_arsips,id',
-            'file_surat'    => 'nullable|file|mimes:pdf|max:5120', 
+            'unit_kerja_id' => 'nullable|exists:unit_kerja,id',
+            'file_surat'    => 'nullable|file|mimes:pdf|max:5120',
         ]);
+
+        // Admin (1) boleh pilih unit_kerja_id dari form; role lain dipaksa ke unit sendiri
+        $unitKerjaId = (int) $user->role_id === 1
+            ? ($validated['unit_kerja_id'] ?? $user->unit_kerja_id)
+            : $user->unit_kerja_id;
+
+        if (empty($unitKerjaId)) {
+            return back()
+                ->withErrors(['unit_kerja_id' => 'Unit kerja akun belum diatur. Hubungi Admin IT.'])
+                ->withInput();
+        }
 
         $filePath = null;
         if ($request->hasFile('file_surat')) {
@@ -59,14 +93,15 @@ class SuratKeluarController extends Controller
         }
 
         SuratKeluar::create([
-            'user_id'       => Auth::id() ?? 1,
-            'kode_arsip_id' => $request->kode_arsip_id,
-            'nomor_surat'   => $request->nomor_surat,
-            'tanggal_surat' => $request->tanggal_surat,
-            'tujuan'        => $request->tujuan,
-            'judul'         => $request->judul,
-            'perihal'       => $request->perihal,
-            'disposisi'     => '-', // Tambahkan baris ini agar tidak error
+            'unit_kerja_id' => $unitKerjaId,
+            'user_id'       => $user->id,
+            'kode_arsip_id' => $validated['kode_arsip_id'] ?? null,
+            'nomor_surat'   => $validated['nomor_surat'],
+            'tanggal_surat' => $validated['tanggal_surat'],
+            'tujuan'        => $validated['tujuan'],
+            'judul'         => $validated['judul'] ?? null,
+            'perihal'       => $validated['perihal'] ?? null,
+            'disposisi'     => '-',
             'file_surat'    => $filePath,
         ]);
 
@@ -76,25 +111,35 @@ class SuratKeluarController extends Controller
     public function edit($id)
     {
         $suratKeluar = SuratKeluar::findOrFail($id);
-        $kodearsip = KodeArsip::all(); 
+        $this->authorizeUnitAccess($suratKeluar);
+
+        $kodearsip = KodeArsip::all();
         return view('suratkeluar.edit', compact('suratKeluar', 'kodearsip'));
     }
 
     public function update(Request $request, $id)
     {
         $suratKeluar = SuratKeluar::findOrFail($id);
+        $this->authorizeUnitAccess($suratKeluar);
 
-        $request->validate([
+        $user = Auth::user();
+
+        $validated = $request->validate([
             'nomor_surat'   => 'required|string|max:255|unique:surat_keluars,nomor_surat,' . $id,
             'tanggal_surat' => 'required|date',
             'tujuan'        => 'required|string|max:255',
             'judul'         => 'nullable|string|max:255',
             'perihal'       => 'nullable|string',
             'kode_arsip_id' => 'nullable|exists:kode_arsips,id',
+            'unit_kerja_id' => 'nullable|exists:unit_kerja,id',
             'file_surat'    => 'nullable|file|mimes:pdf,doc,docx,jpg,jpeg,png|max:5120',
         ], [
             'file_surat.max' => 'Ukuran berkas file surat tidak boleh lebih dari 5 Megabytes (5MB).',
         ]);
+
+        $unitKerjaId = (int) $user->role_id === 1
+            ? ($validated['unit_kerja_id'] ?? $suratKeluar->unit_kerja_id ?? $user->unit_kerja_id)
+            : ($suratKeluar->unit_kerja_id ?? $user->unit_kerja_id);
 
         $filePath = $suratKeluar->file_surat;
 
@@ -106,14 +151,15 @@ class SuratKeluarController extends Controller
         }
 
         $suratKeluar->update([
-            'user_id'       => Auth::id() ?? 1,
-            'kode_arsip_id' => $request->kode_arsip_id,
-            'nomor_surat'   => $request->nomor_surat,
-            'tanggal_surat' => $request->tanggal_surat,
-            'tujuan'        => $request->tujuan,
-            'judul'         => $request->judul,
-            'perihal'       => $request->perihal,
-            'disposisi'     => $suratKeluar->disposisi ?? '-', // Tambahkan baris ini
+            'unit_kerja_id' => $unitKerjaId,
+            'user_id'       => $suratKeluar->user_id ?? $user->id,
+            'kode_arsip_id' => $validated['kode_arsip_id'] ?? null,
+            'nomor_surat'   => $validated['nomor_surat'],
+            'tanggal_surat' => $validated['tanggal_surat'],
+            'tujuan'        => $validated['tujuan'],
+            'judul'         => $validated['judul'] ?? null,
+            'perihal'       => $validated['perihal'] ?? null,
+            'disposisi'     => $suratKeluar->disposisi ?? '-',
             'file_surat'    => $filePath,
         ]);
 
@@ -123,6 +169,7 @@ class SuratKeluarController extends Controller
     public function destroy($id)
     {
         $suratKeluar = SuratKeluar::findOrFail($id);
+        $this->authorizeUnitAccess($suratKeluar);
 
         if ($suratKeluar->file_surat && Storage::disk('public')->exists($suratKeluar->file_surat)) {
             Storage::disk('public')->delete($suratKeluar->file_surat);
@@ -142,13 +189,13 @@ class SuratKeluarController extends Controller
         }
 
         $jumlahData = SuratKeluar::count();
-        $nomorUrut = $jumlahData + 1; 
-        
+        $nomorUrut = $jumlahData + 1;
+
         $formatNomorUrut = str_pad($nomorUrut, 3, '0', STR_PAD_LEFT);
 
         $bulanRomawi = $this->getBulanRomawi(date('n'));
         $tahun = date('Y');
-        
+
         $nomorRegistrasiReal = "{$formatNomorUrut}/{$kodeArsip->kode}/{$bulanRomawi}/{$tahun}";
 
         return response()->json([
@@ -156,7 +203,7 @@ class SuratKeluarController extends Controller
         ]);
     }
 
-    private function getBulanRomawi($bulan) 
+    private function getBulanRomawi($bulan)
     {
         $romawi = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
         return $romawi[$bulan] ?? '';
@@ -165,6 +212,8 @@ class SuratKeluarController extends Controller
     public function disposisi($id)
     {
         $suratKeluar = SuratKeluar::findOrFail($id);
+        $this->authorizeUnitAccess($suratKeluar);
+
         $users = User::all();
 
         return view('suratkeluar.disposisi', compact('suratKeluar', 'users'));
@@ -173,6 +222,7 @@ class SuratKeluarController extends Controller
     public function storeDisposisi(Request $request, $id)
     {
         $suratKeluar = SuratKeluar::findOrFail($id);
+        $this->authorizeUnitAccess($suratKeluar);
 
         $request->validate([
             'user_disposisi_id' => 'required|exists:users,id',
@@ -182,15 +232,17 @@ class SuratKeluarController extends Controller
         $suratKeluar->update([
             'user_disposisi_id' => $request->user_disposisi_id,
             'catatan_admin'     => $request->catatan_admin,
-            'status'            => 'Sudah Disposisi'
+            'status'            => 'Sudah Disposisi',
         ]);
 
         return redirect()->route('suratkeluar.index')->with('success', 'Disposisi surat keluar berhasil dikirim!');
     }
+
     public function show($id)
     {
         $suratkeluar = SuratKeluar::with('kodearsip')->findOrFail($id);
-        
+        $this->authorizeUnitAccess($suratkeluar);
+
         return view('suratkeluar.show', compact('suratkeluar'));
     }
 }

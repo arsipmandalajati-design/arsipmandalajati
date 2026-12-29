@@ -20,6 +20,72 @@ class SuratMasukController extends Controller
 {
     /*
     |--------------------------------------------------------------------------
+    | HELPER: RBAC & UNIT WORKSPACE GUARD
+    |--------------------------------------------------------------------------
+    */
+    private function isAdminUser(?User $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        return (int) $user->role_id === 1 || strtolower(trim((string) $user->role)) === 'admin';
+    }
+
+    private function isCamatUser(?User $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        return (int) $user->role_id === 2 || strtolower(trim((string) $user->role)) === 'camat';
+    }
+
+    private function canAccessAllUnits(?User $user): bool
+    {
+        return $this->isAdminUser($user) || $this->isCamatUser($user);
+    }
+
+    private function resolveUnitKerjaIdForStore(Request $request, User $user): ?int
+    {
+        if ($this->isAdminUser($user)) {
+            $inputUnit = $request->input('unit_kerja_id');
+            if (!empty($inputUnit)) {
+                return (int) $inputUnit;
+            }
+            return $user->unit_kerja_id ? (int) $user->unit_kerja_id : null;
+        }
+
+        // Kasubag/Kasi (3) & Petugas (4) dipaksa mengikuti unit kerjanya
+        return $user->unit_kerja_id ? (int) $user->unit_kerja_id : null;
+    }
+
+    private function authorizeUnitAccess(SuratMasuk $surat, bool $writeAction = false): void
+    {
+        $user = Auth::user();
+        if (!$user) {
+            abort(403, 'Unauthorized action.');
+        }
+
+        if ($this->isAdminUser($user)) {
+            return;
+        }
+
+        // Camat boleh baca/monitoring semua unit, tapi dibatasi untuk aksi tulis/hapus
+        if ($this->isCamatUser($user)) {
+            if ($writeAction) {
+                abort(403, 'Camat hanya memiliki akses monitoring/baca.');
+            }
+            return;
+        }
+
+        if (empty($user->unit_kerja_id) || (int) $surat->unit_kerja_id !== (int) $user->unit_kerja_id) {
+            abort(403, 'Anda tidak memiliki akses ke data unit kerja lain.');
+        }
+    }
+
+    /*
+    |--------------------------------------------------------------------------
     | HELPER: REUSABLE LOGIC NOMOR REGISTRASI
     |--------------------------------------------------------------------------
     */
@@ -63,7 +129,8 @@ class SuratMasukController extends Controller
     */
     public function index(Request $request)
     {
-        $suratmasuk = SuratMasuk::with(['kodearsip', 'userDisposisi']);
+        $suratmasuk = SuratMasuk::scopedByUnit()
+            ->with(['kodearsip', 'userDisposisi']);
 
         if ($request->filled('tanggal_awal')) {
             $suratmasuk->whereDate('tanggal_surat', '>=', $request->tanggal_awal);
@@ -87,24 +154,31 @@ class SuratMasukController extends Controller
             $suratmasuk->where('status', $request->status);
         }
 
+        if ($this->isAdminUser(Auth::user()) && $request->filled('unit_kerja_id')) {
+            $suratmasuk->where('unit_kerja_id', $request->unit_kerja_id);
+        }
+
         $suratmasuk = $suratmasuk->latest()->get();
         $kodearsip = KodeArsip::all();
-        
-        // AMBIL DATA USER/PEGAWAI DENGAN VARIABEL $users
-        $users = User::orderBy('name')->get(); 
+
+        $users = User::orderBy('name')->get();
 
         return view('suratmasuk.index', compact('suratmasuk', 'kodearsip', 'users'));
     }
 
     public function create()
-{
-    // Ambil data kode arsip dan data ruangan dari database
-    $kodearsip = KodeArsip::all();
-    $daftar_ruangan = Ruangan::all(); 
+    {
+        $user = Auth::user();
+        if ($this->isCamatUser($user)) {
+            abort(403, 'Camat hanya memiliki akses monitoring/baca.');
+        }
 
-    // Kirim kedua variabel tersebut ke view suratmasuk.create
-    return view('suratmasuk.create', compact('kodearsip', 'daftar_ruangan'));
-}
+        $kodearsip = KodeArsip::all();
+        $daftar_ruangan = Ruangan::all();
+
+        return view('suratmasuk.create', compact('kodearsip', 'daftar_ruangan'));
+    }
+
     /*
     |--------------------------------------------------------------------------
     | SIMPAN SURAT MASUK
@@ -112,6 +186,11 @@ class SuratMasukController extends Controller
     */
     public function store(Request $request)
     {
+        $user = Auth::user();
+        if ($this->isCamatUser($user)) {
+            abort(403, 'Camat hanya memiliki akses monitoring/baca.');
+        }
+
         $request->merge([
             'nomor_surat' => trim($request->nomor_surat)
         ]);
@@ -129,12 +208,16 @@ class SuratMasukController extends Controller
             'file_surat'         => 'required|mimes:pdf,jpg,jpeg,png|max:2048',
         ];
 
+        if ($this->isAdminUser($user)) {
+            $rules['unit_kerja_id'] = 'nullable|exists:unit_kerja,id';
+        }
+
         if ($request->jenis_surat === 'Internal') {
             $rules['tempat']           = 'nullable|string';
             $rules['tanggal_kegiatan'] = 'required_with:tempat|date';
             $rules['jam_mulai']        = 'required_with:tempat';
             $rules['jam_selesai']      = 'required_with:tempat|after:jam_mulai';
-        
+
             $rules['jumlah_peserta']   = 'nullable|numeric|min:0';
             $rules['kursi']            = 'nullable|numeric|min:0';
             $rules['meja']             = 'nullable|numeric|min:0';
@@ -146,6 +229,13 @@ class SuratMasukController extends Controller
         }
 
         $request->validate($rules);
+
+        $unitKerjaId = $this->resolveUnitKerjaIdForStore($request, $user);
+        if (empty($unitKerjaId)) {
+            return redirect()->back()
+                ->withInput()
+                ->withErrors(['unit_kerja_id' => 'Unit kerja akun belum diatur. Hubungi Admin IT.']);
+        }
 
         // =========================================================================
         // CEK BENTROK JADWAL RUANGAN (BOOKING CHECK)
@@ -170,21 +260,22 @@ class SuratMasukController extends Controller
         // =========================================================================
 
         DB::beginTransaction();
+        $file = null;
         try {
             $regData = $this->generateNomorRegistrasi($request->kode_arsip_id);
             $nomorUrut = $regData['nomor_urut'];
             $nomorRegistrasi = $regData['nomor_registrasi'];
 
-            $file = null;
             if ($request->hasFile('file_surat')) {
                 $file = $request->file('file_surat')->store('surat_masuk', 'public');
             }
 
             $surat = SuratMasuk::create([
                 'user_id'            => Auth::id(),
+                'unit_kerja_id'      => $unitKerjaId,
                 'kode_arsip_id'      => $request->kode_arsip_id,
                 'nomor_urut'         => $nomorUrut,
-                'nomor_registrasi'   => $nomorRegistrasi, 
+                'nomor_registrasi'   => $nomorRegistrasi,
                 'nomor_surat'        => $request->nomor_surat,
                 'no_surat_asal'      => $request->no_surat_asal ?? $request->nomor_surat,
                 'jenis_surat'        => $request->jenis_surat,
@@ -203,6 +294,7 @@ class SuratMasukController extends Controller
                 Agenda::create([
                     'surat_masuk_id' => $surat->id,
                     'user_id'        => Auth::id(),
+                    'unit_kerja_id'  => $unitKerjaId,
                     'nama_kegiatan'  => $surat->judul,
                     'tanggal'        => $request->tanggal_kegiatan ?? $surat->tanggal_surat,
                     'penyelenggara'  => $surat->pengirim,
@@ -212,7 +304,7 @@ class SuratMasukController extends Controller
                     'jam_mulai'      => $request->jam_mulai,
                     'jam_selesai'    => $request->jam_selesai,
                     'materi'         => $request->materi ?? $surat->judul,
-                    
+
                     'jumlah_peserta' => $request->jumlah_peserta ?? 0,
                     'kursi'          => $request->kursi ?? 0,
                     'meja'           => $request->meja ?? 0,
@@ -227,13 +319,17 @@ class SuratMasukController extends Controller
             Arsip::create([
                 'kode_arsip'       => $nomorRegistrasi,
                 'nomor_registrasi' => $nomorRegistrasi,
+                'unit_kerja_id'    => $unitKerjaId,
                 'nama_arsip'       => $surat->judul,
                 'tanggal_arsip'    => $surat->tanggal_surat,
                 'kategori'         => 'Surat Masuk',
                 'file_arsip'       => $surat->file_surat,
             ]);
 
-            $admins = User::where('role', 'admin')->get();
+            $admins = User::where('role_id', 1)
+                ->orWhereRaw('LOWER(TRIM(role)) = ?', ['admin'])
+                ->get();
+
             foreach ($admins as $admin) {
                 Notification::create([
                     'user_id'      => $admin->id,
@@ -260,6 +356,8 @@ class SuratMasukController extends Controller
     public function edit($id)
     {
         $surat = SuratMasuk::with('agenda')->findOrFail($id);
+        $this->authorizeUnitAccess($surat, true);
+
         $kodearsip = KodeArsip::all();
 
         return view('suratmasuk.edit', compact('surat', 'kodearsip'));
@@ -272,6 +370,10 @@ class SuratMasukController extends Controller
     */
     public function update(Request $request, $id)
     {
+        $user = Auth::user();
+        $surat = SuratMasuk::findOrFail($id);
+        $this->authorizeUnitAccess($surat, true);
+
         $request->merge([
             'nomor_surat' => trim($request->nomor_surat)
         ]);
@@ -289,12 +391,16 @@ class SuratMasukController extends Controller
             'file_surat'         => 'nullable|mimes:pdf,jpg,jpeg,png|max:2048',
         ];
 
+        if ($this->isAdminUser($user)) {
+            $rules['unit_kerja_id'] = 'nullable|exists:unit_kerja,id';
+        }
+
         if ($request->jenis_surat === 'Internal') {
             $rules['tempat']           = 'nullable|string';
             $rules['tanggal_kegiatan'] = 'required_with:tempat|date';
             $rules['jam_mulai']        = 'required_with:tempat';
             $rules['jam_selesai']      = 'required_with:tempat|after:jam_mulai';
-        
+
             $rules['jumlah_peserta']   = 'nullable|numeric|min:0';
             $rules['kursi']            = 'nullable|numeric|min:0';
             $rules['meja']             = 'nullable|numeric|min:0';
@@ -330,8 +436,6 @@ class SuratMasukController extends Controller
         }
         // =========================================================================
 
-        $surat = SuratMasuk::findOrFail($id);
-        
         DB::beginTransaction();
         try {
             $oldNomorRegistrasi = $surat->nomor_registrasi;
@@ -354,7 +458,13 @@ class SuratMasukController extends Controller
                 $file = $request->file('file_surat')->store('surat_masuk', 'public');
             }
 
+            // Kunci unit_kerja_id untuk non-admin; admin boleh mengubah jika dikirim
+            $unitKerjaId = $this->isAdminUser($user)
+                ? ($request->input('unit_kerja_id') ?: ($surat->unit_kerja_id ?? $user->unit_kerja_id))
+                : ($surat->unit_kerja_id ?? $user->unit_kerja_id);
+
             $surat->update([
+                'unit_kerja_id'      => $unitKerjaId,
                 'kode_arsip_id'      => $request->kode_arsip_id,
                 'nomor_urut'         => $nomorUrut,
                 'nomor_registrasi'   => $nomorRegistrasi,
@@ -375,6 +485,7 @@ class SuratMasukController extends Controller
                     ['surat_masuk_id' => $surat->id],
                     [
                         'user_id'          => Auth::id(),
+                        'unit_kerja_id'    => $unitKerjaId,
                         'nama_kegiatan'    => $surat->judul,
                         'penyelenggara'    => $surat->pengirim,
                         'keterangan'       => $surat->perihal,
@@ -400,6 +511,7 @@ class SuratMasukController extends Controller
             Arsip::where('kode_arsip', $oldNomorRegistrasi)->update([
                 'kode_arsip'       => $nomorRegistrasi,
                 'nomor_registrasi' => $nomorRegistrasi,
+                'unit_kerja_id'    => $unitKerjaId,
                 'nama_arsip'       => $request->judul,
                 'tanggal_arsip'    => $request->tanggal_surat,
                 'kategori'         => 'Surat Masuk',
@@ -416,77 +528,47 @@ class SuratMasukController extends Controller
     }
 
     public function destroy($id)
-{
-    // Hanya admin yang boleh menghapus
-    if (strtolower(trim(Auth::user()->role)) !== 'admin') {
-        abort(403, 'Unauthorized action.');
-    }
-
-    $surat = SuratMasuk::findOrFail($id);
-
-    DB::beginTransaction();
-
-    try {
-
-        // Hapus file surat
-        if (
-            $surat->file_surat &&
-            Storage::disk('public')->exists($surat->file_surat)
-        ) {
-            Storage::disk('public')->delete($surat->file_surat);
+    {
+        if (!$this->isAdminUser(Auth::user())) {
+            abort(403, 'Unauthorized action.');
         }
 
-        // Hapus arsip yang terkait
-        Arsip::where(
-            'kode_arsip',
-            $surat->nomor_registrasi
-        )->delete();
+        $surat = SuratMasuk::findOrFail($id);
 
-        // Hapus agenda yang terkait
-        Agenda::where(
-            'surat_masuk_id',
-            $surat->id
-        )->delete();
+        DB::beginTransaction();
 
-        // Hapus notifikasi
-        Notification::where(
-            'reference_id',
-            $surat->id
-        )
-        ->where(
-            'jenis',
-            'surat'
-        )
-        ->delete();
+        try {
+            if ($surat->file_surat && Storage::disk('public')->exists($surat->file_surat)) {
+                Storage::disk('public')->delete($surat->file_surat);
+            }
 
-        // Hapus surat masuk
-        $surat->delete();
+            Arsip::where('kode_arsip', $surat->nomor_registrasi)->delete();
+            Agenda::where('surat_masuk_id', $surat->id)->delete();
+            Notification::where('reference_id', $surat->id)
+                ->where('jenis', 'surat')
+                ->delete();
 
-        DB::commit();
+            $surat->delete();
 
-        return redirect()
-            ->route('suratmasuk.index')
-            ->with(
-                'success',
-                'Surat masuk dan seluruh data terkait berhasil dihapus.'
-            );
+            DB::commit();
 
-    } catch (\Exception $e) {
+            return redirect()
+                ->route('suratmasuk.index')
+                ->with('success', 'Surat masuk dan seluruh data terkait berhasil dihapus.');
 
-        DB::rollBack();
+        } catch (\Exception $e) {
+            DB::rollBack();
 
-        return redirect()
-            ->back()
-            ->with(
-                'error',
-                'Gagal menghapus data: ' . $e->getMessage()
-            );
+            return redirect()
+                ->back()
+                ->with('error', 'Gagal menghapus data: ' . $e->getMessage());
+        }
     }
-}
 
     public function verifikasi($id)
     {
         $surat = SuratMasuk::findOrFail($id);
+        $this->authorizeUnitAccess($surat, true);
 
         $surat->update([
             'status'     => 'Belum Disposisi',
@@ -507,11 +589,12 @@ class SuratMasukController extends Controller
 
     public function print()
     {
-        $suratmasuk = SuratMasuk::with([
-            'kodearsip',
-            'user',
-            'userDisposisi'
-        ])->latest()->get();
+        $suratmasuk = SuratMasuk::scopedByUnit()
+            ->with([
+                'kodearsip',
+                'user',
+                'userDisposisi'
+            ])->latest()->get();
 
         return view('suratmasuk.print', compact('suratmasuk'));
     }
@@ -525,12 +608,15 @@ class SuratMasukController extends Controller
             'agenda'
         ])->findOrFail($id);
 
+        $this->authorizeUnitAccess($suratmasuk, false);
+
         return view('suratmasuk.show', compact('suratmasuk'));
     }
 
     public function preview($id)
     {
         $surat = SuratMasuk::findOrFail($id);
+        $this->authorizeUnitAccess($surat, false);
 
         if (!$surat->file_surat || !Storage::disk('public')->exists($surat->file_surat)) {
             return response()->json(['error' => 'File tidak ditemukan.'], 404);
@@ -550,6 +636,8 @@ class SuratMasukController extends Controller
             'userDisposisi'
         ])->findOrFail($id);
 
+        $this->authorizeUnitAccess($surat, true);
+
         $users = User::orderBy('name')->get();
 
         return view('suratmasuk.disposisi', compact('surat', 'users'));
@@ -564,6 +652,7 @@ class SuratMasukController extends Controller
         ]);
 
         $surat = SuratMasuk::findOrFail($id);
+        $this->authorizeUnitAccess($surat, true);
 
         $surat->update([
             'user_disposisi_id'   => $request->user_disposisi_id,
@@ -587,8 +676,9 @@ class SuratMasukController extends Controller
     public function pilihAgenda($id)
     {
         $surat = SuratMasuk::findOrFail($id);
+        $this->authorizeUnitAccess($surat, true);
 
-        if ($surat->user_disposisi_id != Auth::id() && Auth::user()->role !== 'admin') {
+        if ($surat->user_disposisi_id != Auth::id() && !$this->isAdminUser(Auth::user())) {
             abort(403);
         }
 
@@ -621,7 +711,8 @@ class SuratMasukController extends Controller
         $kasi = $request->get('kasi');
         $tahun = date('Y');
 
-        $lastSurat = SuratMasuk::where('jenis_surat', 'Internal')
+        $lastSurat = SuratMasuk::scopedByUnit()
+            ->where('jenis_surat', 'Internal')
             ->where('pengirim', 'LIKE', "%{$kasi}%")
             ->whereYear('created_at', $tahun)
             ->latest()
@@ -629,10 +720,10 @@ class SuratMasukController extends Controller
 
         if ($lastSurat) {
             $lastNomorFull = $lastSurat->nomor_surat;
-            
+
             $parts = explode('/', $lastNomorFull);
             $lastNumberInt = isset($parts[0]) ? (int) $parts[0] : 0;
-            
+
             $nextNumberInt = $lastNumberInt + 1;
             $nextNumberPadded = str_pad($nextNumberInt, 3, '0', STR_PAD_LEFT);
         } else {
@@ -647,30 +738,32 @@ class SuratMasukController extends Controller
     }
 
     public function storeRuanganAjax(Request $request)
-{
-    try {
-        $request->validate([
-            'nama_ruangan' => 'required|string|max:255',
-            'status'       => 'required|in:tersedia,renovasi',
-        ]);
+    {
+        try {
+            if ($this->isCamatUser(Auth::user())) {
+                return response()->json(['status' => 'error', 'message' => 'Unauthorized'], 403);
+            }
 
-        // Gunakan updateOrCreate: Cari berdasarkan nama_ruangan, update/buat statusnya
-        $ruangan = Ruangan::updateOrCreate(
-            ['nama_ruangan' => $request->nama_ruangan], // Kunci pencarian
-            ['status'       => $request->status]        // Data yang diupdate/diisi
-        );
+            $request->validate([
+                'nama_ruangan' => 'required|string|max:255',
+                'status'       => 'required|in:tersedia,renovasi',
+            ]);
 
-        return response()->json([
-            'status'  => 'success',
-            'message' => 'Status ruangan berhasil diperbarui!',
-            'data'    => $ruangan
-        ]);
-    } catch (\Exception $e) {
-        return response()->json([
-            'status'  => 'error',
-            'message' => $e->getMessage()
-        ], 500);
+            $ruangan = Ruangan::updateOrCreate(
+                ['nama_ruangan' => $request->nama_ruangan],
+                ['status'       => $request->status]
+            );
+
+            return response()->json([
+                'status'  => 'success',
+                'message' => 'Status ruangan berhasil diperbarui!',
+                'data'    => $ruangan
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => $e->getMessage()
+            ], 500);
+        }
     }
-}
-
 }

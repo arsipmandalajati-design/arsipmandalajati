@@ -154,6 +154,12 @@ textarea.form-control {
 <form id="formRegistrasiSuratKeluar" action="{{ route('suratkeluar.store') }}" method="POST" enctype="multipart/form-data">
 @csrf
 
+@php
+    $authUser = auth()->user();
+    $isAdmin  = $authUser && ((int) $authUser->role_id === 1 || strtolower(trim((string) $authUser->role)) === 'admin' || !empty($authUser->is_admin));
+    $units    = $unitKerja ?? collect();
+@endphp
+
 {{-- ===================================================== --}}
 {{-- KARTU: INFORMASI SURAT (KODE ARSIP & NOMOR REGISTRASI DIGABUNG DISINI) --}}
 {{-- ===================================================== --}}
@@ -163,6 +169,26 @@ textarea.form-control {
     </div>
     <div class="card-body">
         <div class="row g-3">
+            {{-- UNIT KERJA (DROPDOWN KHUSUS ADMIN, INFO SAJA UNTUK UNIT) --}}
+            <div class="col-md-6">
+                <label class="form-label"><i class="bi bi-diagram-2 me-1 text-muted"></i> Unit Kerja <span class="required">*</span></label>
+                @if($isAdmin)
+                    <select name="unit_kerja_id" id="unit_kerja_id" class="form-control select2" required>
+                        <option value="" disabled {{ old('unit_kerja_id', $authUser->unit_kerja_id ?? '') ? '' : 'selected' }}>-- Pilih Unit Kerja --</option>
+                        @foreach($units as $unit)
+                            <option value="{{ $unit->id }}" {{ (string) old('unit_kerja_id', $authUser->unit_kerja_id ?? '') === (string) $unit->id ? 'selected' : '' }}>
+                                {{ $unit->nama_unit ?? $unit->nama ?? ('Unit #' . $unit->id) }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <div class="text-helper">Admin dapat menentukan unit kerja pemilik surat keluar.</div>
+                @else
+                    <input type="text" class="form-control readonly-box" readonly
+                           value="{{ optional($authUser->unitKerja)->nama_unit ?? optional($authUser->unitKerja)->nama ?? ('Unit #' . ($authUser->unit_kerja_id ?? '-')) }}">
+                    <div class="text-helper">Otomatis mengikuti unit kerja akun Anda.</div>
+                @endif
+            </div>
+
             {{-- KODE ARSIP --}}
             <div class="col-md-6">
                 <label class="form-label"><i class="bi bi-folder me-1 text-muted"></i> Kode Arsip <span class="required">*</span></label>
@@ -237,7 +263,7 @@ textarea.form-control {
                     <span class="text-muted" style="font-size: 11px;">Maksimal ukuran 5 MB</span>
                 </div>
                 <input type="file" id="file_surat" name="file_surat" accept=".pdf,.jpg,.jpeg,.png" hidden required>
-                
+
                 <div id="fileInfo" class="alert alert-success mt-3 py-2 px-3 small d-none mb-0">
                     <i class="bi bi-check-circle-fill me-1"></i>
                     <span id="namaFile"></span>
@@ -262,7 +288,7 @@ textarea.form-control {
 {{-- ===================================================== --}}
 {{-- KARTU: DISPOSISI (KHUSUS HAK AKSES ADMIN) --}}
 {{-- ===================================================== --}}
-@if(auth()->check() && (auth()->user()->role == 'admin' || auth()->user()->is_admin))
+@if($isAdmin)
 <div class="card form-card border-teal">
     <div class="card-header-custom" style="background: #f0fdfa; color: #0f766e;">
         <i class="bi bi-diagram-3-fill"></i> Disposisi & Catatan Pimpinan (Khusus Admin)
@@ -302,7 +328,7 @@ textarea.form-control {
 <script>
 function ambilNomorRegistrasi() {
     let id = $('#kode_arsip_id').val();
-    
+
     if(!id) {
         $('#nomor_registrasi').val('');
         $('#nomor_registrasi_hidden').val('');

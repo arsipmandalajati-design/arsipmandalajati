@@ -178,9 +178,9 @@ BUTTON
                     Kode Arsip <span class="required">*</span>
                 </label>
                 <select name="kode_arsip_id" id="kode_arsip_id" class="form-control select2">
-                    <option value="" disabled selected>-- Pilih Kode Arsip --</option>
+                    <option value="" disabled {{ old('kode_arsip_id') ? '' : 'selected' }}>-- Pilih Kode Arsip --</option>
                     @foreach($kodearsip as $item)
-                        <option value="{{ $item->id }}">
+                        <option value="{{ $item->id }}" {{ old('kode_arsip_id') == $item->id ? 'selected' : '' }}>
                             {{ $item->kode }} - {{ $item->nama_arsip }}
                         </option>
                     @endforeach
@@ -195,6 +195,42 @@ BUTTON
                 <input type="hidden" name="nomor_registrasi" id="nomor_registrasi_hidden">
                 <small class="text-helper">Dibuat otomatis berdasarkan kode arsip.</small>
             </div>
+
+            {{-- UNIT KERJA (RBAC / ROW-LEVEL SECURITY) --}}
+            @php
+                $currentUser = auth()->user();
+                $isAdmin = $currentUser && ((int) $currentUser->role_id === 1 || strtolower(trim((string) $currentUser->role)) === 'admin');
+                $unitList = $unitKerja ?? \App\Models\UnitKerja::orderBy('nama_unit')->get();
+            @endphp
+
+            @if($isAdmin)
+                <div class="col-lg-6">
+                    <label for="unit_kerja_id" class="form-label">
+                        Unit Kerja Tujuan / Penanggung Jawab
+                    </label>
+                    <select name="unit_kerja_id" id="unit_kerja_id" class="form-select @error('unit_kerja_id') is-invalid @enderror">
+                        <option value="">-- Otomatis (Unit Admin / Default) --</option>
+                        @foreach($unitList as $unit)
+                            <option value="{{ $unit->id }}" {{ old('unit_kerja_id') == $unit->id ? 'selected' : '' }}>
+                                {{ $unit->nama_unit ?? $unit->nama ?? ('Unit #' . $unit->id) }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <small class="text-helper">Khusus Admin IT: boleh memilih unit kerja. Kosongkan jika ikut unit akun.</small>
+                    @error('unit_kerja_id')
+                        <div class="invalid-feedback d-block">{{ $message }}</div>
+                    @enderror
+                </div>
+            @else
+                <div class="col-lg-6">
+                    <label class="form-label">Unit Kerja</label>
+                    <input type="text"
+                           class="form-control readonly-box"
+                           readonly
+                           value="{{ optional($currentUser->unitKerja)->nama_unit ?? ('Unit #' . ($currentUser->unit_kerja_id ?? '-')) }}">
+                    <small class="text-helper">Otomatis dikunci sesuai unit kerja akun Anda.</small>
+                </div>
+            @endif
 
             {{-- JENIS SURAT --}}
             <div class="col-lg-12">
@@ -243,7 +279,7 @@ BUTTON
                         <input type="text" id="nomor_surat_input" class="form-control fw-bold" placeholder="Contoh: 012" required>
                         <span class="input-group-text bg-light d-none" id="suffix_kode_unit">/Sekr/{{ date('Y') }}</span>
                     </div>
-                    
+
                     <!-- KOTAK INFORMASI REKOMENDASI NOMOR TERAKHIR (DARI AJAX) -->
                     <div class="alert alert-info d-none mt-2 mb-1 py-2 px-3" id="info_nomor_terakhir" style="font-size: 0.9rem;"></div>
 
@@ -252,7 +288,6 @@ BUTTON
 
                 <!-- Hidden Input untuk menampung Nomor Surat Final yang dikirim ke Controller -->
                 <input type="hidden" name="nomor_surat" id="nomor_surat_final" value="{{ old('nomor_surat') }}">
-
             </div>
         </div>
     </div>
@@ -374,8 +409,6 @@ BUTTON
                 <label class="form-label">Tempat Kegiatan</label>
                 <select name="tempat" id="tempat" class="form-select @error('tempat') is-invalid @enderror">
                     <option value="">-- Pilih Tempat --</option>
-                    
-                    {{-- Loop data ruangan dari database --}}
                     @foreach($daftar_ruangan as $r)
                         @if($r->status == 'renovasi')
                             <option value="{{ $r->nama_ruangan }}" disabled class="text-muted bg-light">
@@ -405,8 +438,7 @@ BUTTON
                         <i class="bi bi-plus-circle me-1"></i> Simpan
                     </button>
                 </div>
-                
-                {{-- Checkbox Status Renovasi di bawah kotak input --}}
+
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" id="checkbox_renovasi" value="renovasi">
                     <label class="form-check-label text-danger fw-semibold small" for="checkbox_renovasi">
@@ -447,11 +479,13 @@ BUTTON
 
 {{-- SCRIPT JAVASCRIPT: SIMPAN KE DATABASE & TAMPILKAN DI DROPDOWN --}}
 <script>
-    document.addEventListener('DOMContentLoaded', function () {
+document.addEventListener('DOMContentLoaded', function () {
     const btnSimpanRuangan = document.getElementById('btn_simpan_ruangan');
     const inputRuanganBaru = document.getElementById('input_ruangan_baru');
     const checkboxRenovasi = document.getElementById('checkbox_renovasi');
     const selectTempat = document.getElementById('tempat');
+
+    if (!btnSimpanRuangan) return;
 
     btnSimpanRuangan.addEventListener('click', function () {
         const namaRuangan = inputRuanganBaru.value.trim();
@@ -462,11 +496,9 @@ BUTTON
             return;
         }
 
-        // Disable tombol saat proses request
         btnSimpanRuangan.disabled = true;
         btnSimpanRuangan.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Memproses...';
 
-        // Kirim data ke backend Laravel via AJAX
         fetch("{{ route('ruangan.storeAjax') }}", {
             method: 'POST',
             headers: {
@@ -494,7 +526,6 @@ BUTTON
                 const nama = data.data.nama_ruangan;
                 const status = data.data.status;
 
-                // Cari apakah opsi ruangan ini sudah ada di dropdown
                 let existingOption = null;
                 for (let i = 0; i < selectTempat.options.length; i++) {
                     if (selectTempat.options[i].value.toLowerCase() === nama.toLowerCase()) {
@@ -504,12 +535,11 @@ BUTTON
                 }
 
                 if (existingOption) {
-                    // JIKA SUDAH ADA: UPDATE STATUS DAN TAMPILANNYA
                     if (status === 'renovasi') {
                         existingOption.text = nama + ' (Sedang Renovasi 🛠️)';
                         existingOption.disabled = true;
                         existingOption.className = 'text-muted bg-light';
-                        selectTempat.value = ''; // Reset pilihan jika opsi yang aktif diubah jadi renovasi
+                        selectTempat.value = '';
                         alert('Status ruangan "' + nama + '" berhasil diubah menjadi Sedang Renovasi!');
                     } else {
                         existingOption.text = nama;
@@ -519,7 +549,6 @@ BUTTON
                         alert('Status ruangan "' + nama + '" berhasil diubah menjadi Tersedia kembali!');
                     }
                 } else {
-                    // JIKA BELUM ADA: TAMBAHKAN OPSI BARU
                     let newOption = document.createElement('option');
                     newOption.value = nama;
 
@@ -537,7 +566,6 @@ BUTTON
                     selectTempat.add(newOption);
                 }
 
-                // Reset form input
                 inputRuanganBaru.value = '';
                 checkboxRenovasi.checked = false;
             }
@@ -550,7 +578,7 @@ BUTTON
         });
     });
 });
-    </script>
+</script>
 
 {{-- ===================================================== --}}
 {{-- KEBUTUHAN LOGISTIK --}}
@@ -644,11 +672,6 @@ BUTTON
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
 <script>
-/*========================================
-1. FUNGSI UTAMA & GLOBAL
-========================================*/
-
-// A. Ambil Nomor Registrasi dari Kode Arsip
 function ambilNomorRegistrasi() {
     let id = $('#kode_arsip_id').val();
 
@@ -668,8 +691,6 @@ function ambilNomorRegistrasi() {
             if(data && data.nomor_registrasi) {
                 $('#nomor_registrasi').val(data.nomor_registrasi);
                 $('#nomor_registrasi_hidden').val(data.nomor_registrasi);
-            } else {
-                console.warn("Nomor registrasi dari server kosong/tidak ditemukan.");
             }
         },
         error: function(xhr, status, error) {
@@ -678,7 +699,6 @@ function ambilNomorRegistrasi() {
     });
 }
 
-// B. Toggle Card Booking & Logistik
 function toggleBooking(){
     let jenis = $('#jenis_surat').val();
     if(jenis === "Internal"){
@@ -690,7 +710,6 @@ function toggleBooking(){
     }
 }
 
-// C. Preview Dokumen File Upload
 function previewDokumen(e){
     let file = e.target.files[0];
     if(!file) return;
@@ -710,11 +729,9 @@ function previewDokumen(e){
     }
 }
 
-// D. AJAX Cek Nomor Surat Terakhir (Rekomendasi Otomatis)
 function cekNomorTerakhir(kasi) {
     if (!kasi) return;
 
-    // Tampilkan status loading
     $('#info_nomor_terakhir').removeClass('d-none alert-danger alert-success')
         .addClass('alert-info')
         .html('⌛ <i>Mengecek nomor surat terakhir di database...</i>');
@@ -724,16 +741,14 @@ function cekNomorTerakhir(kasi) {
         type: "GET",
         data: { kasi: kasi },
         success: function (response) {
-            // Auto-fill nomor urut rekomendasi ke input
             $('#nomor_surat_input').val(response.next_number);
 
-            // Tampilkan pesan informasi yang jelas
             $('#info_nomor_terakhir').removeClass('alert-info')
                 .addClass('alert-success')
                 .html(`
                     <strong>📌 Informasi Nomor Surat (${kasi}):</strong><br>
-                    • Surat terakhir di database: <span class="badge bg-secondary">${response.last_full_nomor || '-'}</span><br>
-                    • Otomatis diisi nomor berikutnya: <b>${response.next_number}</b> <i>(Dapat Anda ubah jika surat susulan/backdate)</i>.
+                    - Surat terakhir di database: <span class="badge bg-secondary">${response.last_full_nomor || '-'}</span><br>
+                    - Otomatis diisi nomor berikutnya: <b>${response.next_number}</b> <i>(Dapat Anda ubah jika surat susulan/backdate)</i>.
                 `);
 
             updateNomorSuratInternal();
@@ -746,10 +761,9 @@ function cekNomorTerakhir(kasi) {
     });
 }
 
-// E. Update State Form berdasarkan Jenis Surat (Internal / Eksternal)
 function updateFormState() {
     let jenisSurat = $('#jenis_surat').val();
-    
+
     if (jenisSurat === 'Internal') {
         $('#wrapper_pengirim_internal').removeClass('d-none');
         $('#wrapper_pengirim_manual').addClass('d-none');
@@ -774,22 +788,18 @@ function updateFormState() {
     }
 }
 
-// F. Gabungkan Nomor Surat Internal ke Input Hidden Final
 function updateNomorSuratInternal() {
     let kodeUnit = $('#pengirim_internal_select option:selected').data('kode') || $('#pengirim_internal_select').val() || 'Sekr';
     let namaPengirim = $('#pengirim_internal_select option:selected').text();
     let nomorUrut = $('#nomor_surat_input').val().trim();
     let tahun = new Date().getFullYear();
 
-    // Update teks suffix di samping inputan (contoh: /Sekr/2026)
     $('#suffix_kode_unit').text('/' + kodeUnit + '/' + tahun);
 
-    // Set nilai pengirim final jika memilih seksi
     if ($('#pengirim_internal_select').val() !== '') {
         $('#pengirim_final').val(namaPengirim);
     }
 
-    // Combine format final ke hidden input: 012/Sekr/2026
     if (nomorUrut !== '') {
         $('#nomor_surat_final').val(nomorUrut + '/' + kodeUnit + '/' + tahun);
     } else {
@@ -797,13 +807,7 @@ function updateNomorSuratInternal() {
     }
 }
 
-
-/*========================================
-2. EVENT LISTENERS (JALAN SETELAH DOM READY)
-========================================*/
 $(document).ready(function() {
-
-    // --- Inisialisasi Tampilan Awal ---
     toggleBooking();
     updateFormState();
 
@@ -811,25 +815,19 @@ $(document).ready(function() {
         ambilNomorRegistrasi();
     }
 
-    // Trigger Upload Button Area
     $('#btnUploadArea').on('click', function() {
         $('#file_surat').click();
     });
 
-    // --- Event Handlers ---
-
-    // 1. Kode Arsip Change (Mendukung Select biasa & Select2)
     $('#kode_arsip_id').on('change select2:select', function() {
         ambilNomorRegistrasi();
     });
 
-    // 2. Jenis Surat Change
     $('#jenis_surat').on('change', function() {
         toggleBooking();
         updateFormState();
     });
 
-    // 3. Pengirim Internal Dropdown Change
     $('#pengirim_internal_select').on('change', function() {
         let kasi = $(this).val();
         if (kasi) {
@@ -840,14 +838,12 @@ $(document).ready(function() {
         }
     });
 
-    // 4. Input Manual Pengirim (Eksternal)
     $('#pengirim_manual').on('input', function() {
         if ($('#jenis_surat').val() === 'Eksternal') {
             $('#pengirim_final').val($(this).val());
         }
     });
 
-    // 5. Input Nomor Surat Input
     $('#nomor_surat_input').on('input', function() {
         if ($('#jenis_surat').val() === 'Internal') {
             updateNomorSuratInternal();
@@ -856,7 +852,6 @@ $(document).ready(function() {
         }
     });
 
-    // 6. Preview File
     $('#file_surat').on('change', previewDokumen);
 
     // 7. Cek Bentrok Booking Tempat (Real-time AJAX)
