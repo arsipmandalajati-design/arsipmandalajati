@@ -1503,632 +1503,400 @@ body.dark-mode .page-title{
     
         </div>
     
-        <!-- ================= MENU ================= -->
-        <div class="sidebar-menu">
+        @php
+        $authUser = Auth::user();
+        $userRoleId = (int) ($authUser->role_id ?? 0);
+        $isAdmin = $userRoleId === 1;
     
-            <!-- Dashboard (Selalu Tampil) -->
-            <a href="{{ route('dashboard') }}"
-               class="{{ request()->routeIs('dashboard') ? 'active' : '' }}">
-                <span>
-                    <i class="bi bi-grid-fill"></i>
-                    Dashboard
-                </span>
-            </a>
+        $roleLabel = match ($userRoleId) {
+            1 => 'Admin IT',
+            2 => 'Camat',
+            3 => 'Kasubag',
+            4 => 'Kasi Seksi',
+            default => 'Pegawai',
+        };
     
-            <!-- Ambil hak akses berdasarkan role user yang sedang login -->
-            @php
-                $userRoleId = Auth::user()->role_id ?? 1;
-
-                // Menu yang boleh dilihat = menu yang punya permission 'lihat' aktif untuk role ini
-                $allowedRoutes = DB::table('role_has_permissions')
+        $allowedRoutes = [];
+        if ($isAdmin) {
+            $allowedRoutes = [
+                'suratmasuk.index',
+                'suratkeluar.index',
+                'agenda.index',
+                'laporan.index',
+                'users.index',
+                'pejabat.index',
+                'arsip.index',
+                'kodearsip.index',
+            ];
+        } elseif ($authUser) {
+            try {
+                $allowedRoutes = \Illuminate\Support\Facades\DB::table('role_has_permissions')
                     ->join('permissions', 'role_has_permissions.permission_id', '=', 'permissions.id')
                     ->join('menus', 'permissions.module', '=', 'menus.slug')
                     ->where('role_has_permissions.role_id', $userRoleId)
                     ->where('permissions.name', 'lihat')
                     ->pluck('menus.route')
-                    ->toArray();
-            @endphp
-
-            <!-- ================= SURAT ================= -->
-            @if(in_array('suratmasuk.index', $allowedRoutes) || in_array('suratkeluar.index', $allowedRoutes) || request()->routeIs('suratmasuk.*') || request()->routeIs('suratkeluar.*'))
-            
-            <a
-                data-bs-toggle="collapse"
-                href="#suratMenu"
-                role="button"
-                @if(request()->routeIs('suratmasuk.*') || request()->routeIs('suratkeluar.*'))
-                aria-expanded="true"
-                @else
-                aria-expanded="false"
-                @endif>
+                    ->filter()
+                    ->unique()
+                    ->values()
+                    ->all();
+            } catch (\Throwable $e) {
+                $allowedRoutes = [];
+            }
+        }
+    
+        $canSuratMasuk = $isAdmin || in_array('suratmasuk.index', $allowedRoutes, true);
+        $canSuratKeluar = $isAdmin || in_array('suratkeluar.index', $allowedRoutes, true);
+        $canAgenda = $isAdmin || in_array('agenda.index', $allowedRoutes, true);
+        $canLaporan = $isAdmin || in_array('laporan.index', $allowedRoutes, true);
+    
+        $showMasterData = $isAdmin
+            || in_array('users.index', $allowedRoutes, true)
+            || in_array('pejabat.index', $allowedRoutes, true)
+            || in_array('arsip.index', $allowedRoutes, true)
+            || in_array('kodearsip.index', $allowedRoutes, true);
+    
+        $isSuratActive = request()->routeIs('suratmasuk.*') || request()->routeIs('suratkeluar.*');
+        $isMasterActive = request()->routeIs('users.*', 'pejabat.*', 'arsip.*', 'kodearsip.*');
+        $isKonfigurasiActive = request()->routeIs('konfigurasi.*');
+    
+        $avatarUrl = ($authUser && $authUser->photo)
+            ? asset('storage/' . $authUser->photo)
+            : asset('images/profile.png');
+    @endphp
+    
+    <!-- ================= MENU ================= -->
+    <div class="sidebar-menu">
+    
+        <!-- Dashboard (Selalu Tampil) -->
+        <a href="{{ route('dashboard') }}"
+           class="{{ request()->routeIs('dashboard') ? 'active' : '' }}">
+            <span>
+                <i class="bi bi-grid-fill"></i>
+                Dashboard
+            </span>
+        </a>
+    
+        <!-- ================= SURAT ================= -->
+        @if($canSuratMasuk || $canSuratKeluar || $isSuratActive)
+            <a data-bs-toggle="collapse"
+               href="#suratMenu"
+               role="button"
+               aria-expanded="{{ $isSuratActive ? 'true' : 'false' }}">
                 <span>
                     <i class="bi bi-envelope-paper"></i>
                     Surat
                 </span>
                 <i class="bi bi-chevron-down"></i>
             </a>
-
-            <div class="collapse @if(request()->routeIs('suratmasuk.*') || request()->routeIs('suratkeluar.*')) show @endif" id="suratMenu">
-
-                @if(in_array('suratmasuk.index', $allowedRoutes) || request()->routeIs('suratmasuk.*'))
-                <a href="{{ route('suratmasuk.index') }}" class="{{ request()->routeIs('suratmasuk.*') ? 'active' : '' }}">
-                    <i class="bi bi-envelope-open"></i>
-                    Surat Masuk
-                </a>
-                @endif
-
-                @if(in_array('suratkeluar.index', $allowedRoutes) || request()->routeIs('suratkeluar.*'))
-                <a href="{{ route('suratkeluar.index') }}" class="{{ request()->routeIs('suratkeluar.*') ? 'active' : '' }}">
-                    <i class="bi bi-send"></i>
-                    Surat Keluar
-                </a>
-                @endif
-
-            </div>
-            @endif
     
-            <!-- ================= AGENDA ================= -->
-            @if(in_array('agenda.index', $allowedRoutes) || request()->routeIs('agenda.*'))
-            <a href="{{ route('agenda.index') }}" class="{{ request()->routeIs('agenda.*') ? 'active' : '' }}">
+            <div class="collapse {{ $isSuratActive ? 'show' : '' }}" id="suratMenu">
+                @if($canSuratMasuk || request()->routeIs('suratmasuk.*'))
+                    <a href="{{ route('suratmasuk.index') }}"
+                       class="{{ request()->routeIs('suratmasuk.*') ? 'active' : '' }}">
+                        <i class="bi bi-envelope-open"></i>
+                        Surat Masuk
+                    </a>
+                @endif
+    
+                @if($canSuratKeluar || request()->routeIs('suratkeluar.*'))
+                    <a href="{{ route('suratkeluar.index') }}"
+                       class="{{ request()->routeIs('suratkeluar.*') ? 'active' : '' }}">
+                        <i class="bi bi-send"></i>
+                        Surat Keluar
+                    </a>
+                @endif
+            </div>
+        @endif
+    
+        <!-- ================= AGENDA ================= -->
+        @if($canAgenda || request()->routeIs('agenda.*'))
+            <a href="{{ route('agenda.index') }}"
+               class="{{ request()->routeIs('agenda.*') ? 'active' : '' }}">
                 <span>
                     <i class="bi bi-calendar-event"></i>
                     Agenda
                 </span>
             </a>
-            @endif
+        @endif
     
-            <!-- ================= LAPORAN ================= -->
-            @if(in_array('laporan.index', $allowedRoutes) || request()->routeIs('laporan.*'))
-            <a href="{{ route('laporan.index') }}" class="{{ request()->routeIs('laporan.*') ? 'active' : '' }}">
+        <!-- ================= LAPORAN ================= -->
+        @if($canLaporan || request()->routeIs('laporan.*'))
+            <a href="{{ route('laporan.index') }}"
+               class="{{ request()->routeIs('laporan.*') ? 'active' : '' }}">
                 <span>
                     <i class="bi bi-file-earmark-bar-graph"></i>
                     Laporan
                 </span>
             </a>
-            @endif
-
-            <!-- ================= MASTER DATA (IKUT SWITCH AKSES ROLE) ================= -->
-            @php
-                $showMasterData = in_array('users.index', $allowedRoutes)
-                    || in_array('pejabat.index', $allowedRoutes)
-                    || in_array('arsip.index', $allowedRoutes)
-                    || in_array('kodearsip.index', $allowedRoutes);
-            @endphp
-
-            @if($showMasterData)
-
-            <a
-                data-bs-toggle="collapse"
-                href="#masterMenu"
-                role="button"
-                @if(
-                    request()->routeIs('users.*') ||
-                    request()->routeIs('pejabat.*') ||
-                    request()->routeIs('arsip.*') ||
-                    request()->routeIs('kodearsip.*')
-                )
-                aria-expanded="true"
-                @else
-                aria-expanded="false"
-                @endif
-            >
+        @endif
+    
+        <!-- ================= MASTER DATA ================= -->
+        @if($showMasterData || $isMasterActive)
+            <a data-bs-toggle="collapse"
+               href="#masterMenu"
+               role="button"
+               aria-expanded="{{ $isMasterActive ? 'true' : 'false' }}">
                 <span>
                     <i class="bi bi-folder2-open"></i>
                     Master Data
                 </span>
                 <i class="bi bi-chevron-down"></i>
             </a>
-
-            <div
-                class="collapse
-                @if(
-                    request()->routeIs('users.*') ||
-                    request()->routeIs('pejabat.*') ||
-                    request()->routeIs('arsip.*') ||
-                    request()->routeIs('kodearsip.*')
-                )
-                show
-                @endif"
-                id="masterMenu">
-
-                @if(in_array('users.index', $allowedRoutes))
-                <a href="{{ route('users.index') }}" class="{{ request()->routeIs('users.*') ? 'active' : '' }}">
-                    <i class="bi bi-people"></i>
-                    Data User
-                </a>
+    
+            <div class="collapse {{ $isMasterActive ? 'show' : '' }}" id="masterMenu">
+                @if($isAdmin || in_array('users.index', $allowedRoutes, true))
+                    <a href="{{ route('users.index') }}"
+                       class="{{ request()->routeIs('users.*') ? 'active' : '' }}">
+                        <i class="bi bi-people"></i>
+                        Data User
+                    </a>
                 @endif
-
-                @if(in_array('pejabat.index', $allowedRoutes))
-                <a href="{{ route('pejabat.index') }}" class="{{ request()->routeIs('pejabat.*') ? 'active' : '' }}">
+    
+                @if($isAdmin || in_array('pejabat.index', $allowedRoutes, true))
+                    <a href="{{ route('pejabat.index') }}"
+                       class="{{ request()->routeIs('pejabat.*') ? 'active' : '' }}">
+                        <i class="bi bi-person-badge"></i>
+                        Data Pejabat
+                    </a>
+                @endif
+    
+                @if($isAdmin || in_array('arsip.index', $allowedRoutes, true))
+                    <a href="{{ route('arsip.index') }}"
+                       class="{{ request()->routeIs('arsip.*') ? 'active' : '' }}">
+                        <i class="bi bi-folder-fill"></i>
+                        Data Arsip
+                    </a>
+                @endif
+    
+                @if($isAdmin || in_array('kodearsip.index', $allowedRoutes, true))
+                    <a href="{{ route('kodearsip.index') }}"
+                       class="{{ request()->routeIs('kodearsip.*') ? 'active' : '' }}">
+                        <i class="bi bi-folder-fill"></i>
+                        Kode Arsip
+                    </a>
+                @endif
+            </div>
+        @endif
+    
+        <!-- ================= KONFIGURASI (KHUSUS ADMIN IT) ================= -->
+        @if($isAdmin)
+            <a data-bs-toggle="collapse"
+               href="#konfigurasiMenu"
+               role="button"
+               aria-expanded="{{ $isKonfigurasiActive ? 'true' : 'false' }}">
+                <span>
+                    <i class="bi bi-gear-fill"></i>
+                    Konfigurasi
+                </span>
+                <i class="bi bi-chevron-down"></i>
+            </a>
+    
+            <div class="collapse {{ $isKonfigurasiActive ? 'show' : '' }}" id="konfigurasiMenu">
+                <a href="{{ route('konfigurasi.menu.index') }}"
+                   class="{{ request()->routeIs('konfigurasi.menu.*') ? 'active' : '' }}">
+                    <i class="bi bi-list"></i>
+                    Menu
+                </a>
+                <a href="{{ route('konfigurasi.role.index') }}"
+                   class="{{ request()->routeIs('konfigurasi.role.*') ? 'active' : '' }}">
                     <i class="bi bi-person-badge"></i>
-                    Data Pejabat
+                    Role
                 </a>
-                @endif
-
-                @if(in_array('arsip.index', $allowedRoutes))
-                <a href="{{ route('arsip.index') }}" class="{{ request()->routeIs('arsip.*') ? 'active' : '' }}">
-                    <i class="bi bi-folder-fill"></i>
-                    Data Arsip
+                <a href="{{ route('konfigurasi.permission.index') }}"
+                   class="{{ request()->routeIs('konfigurasi.permission.*') ? 'active' : '' }}">
+                    <i class="bi bi-key-fill"></i>
+                    Permission
                 </a>
-                @endif
-
-                @if(in_array('kodearsip.index', $allowedRoutes))
-                <a href="{{ route('kodearsip.index') }}" class="{{ request()->routeIs('kodearsip.*') ? 'active' : '' }}">
-                    <i class="bi bi-folder-fill"></i>
-                    Kode Arsip
+                <a href="{{ route('konfigurasi.akses-role.index') }}"
+                   class="{{ request()->routeIs('konfigurasi.akses-role.*') ? 'active' : '' }}">
+                    <i class="bi bi-shield-lock"></i>
+                    Akses Role
                 </a>
-                @endif
-
             </div>
-
-            @endif
-
-            <!-- ================= KONFIGURASI (KHUSUS ADMIN, TIDAK IKUT SWITCH) ================= -->
-            @if(Auth::user()->role_id == 1)
-
-            <a
-            data-bs-toggle="collapse"
-            href="#konfigurasiMenu"
-            role="button"
-            @if(request()->routeIs('konfigurasi.*'))
-            aria-expanded="true"
-            @else
-            aria-expanded="false"
-            @endif
-            >
-            <span>
-                <i class="bi bi-gear-fill"></i>
-                Konfigurasi
-            </span>
-            <i class="bi bi-chevron-down"></i>
-            </a>
-
-            <div class="collapse @if(request()->routeIs('konfigurasi.*')) show @endif" id="konfigurasiMenu">
-
-            <a href="{{ route('konfigurasi.menu.index') }}"
-            class="{{ request()->routeIs('konfigurasi.menu.*') ? 'active' : '' }}">
-                <i class="bi bi-list"></i>
-                Menu
-            </a>
-
-            <a href="{{ route('konfigurasi.role.index') }}"
-            class="{{ request()->routeIs('konfigurasi.role.*') ? 'active' : '' }}">
-                <i class="bi bi-person-badge"></i>
-                Role
-            </a>
-
-            <a href="{{ route('konfigurasi.permission.index') }}"
-            class="{{ request()->routeIs('konfigurasi.permission.*') ? 'active' : '' }}">
-                <i class="bi bi-key-fill"></i>
-                Permission
-            </a>
-
-            <a href="{{ route('konfigurasi.akses-role.index') }}"
-            class="{{ request()->routeIs('konfigurasi.akses-role.*') ? 'active' : '' }}">
-                <i class="bi bi-shield-lock"></i>
-                Akses Role
-            </a>
-
-            </div>
-
-            @endif
+        @endif
     
+    </div>
+    
+    <!-- ================= THEME ================= -->
+    <div class="theme-box">
+        <div class="theme-title">
+            <i class="bi bi-palette-fill me-2"></i>
+            Tampilan
         </div>
-<!-- ================= THEME ================= -->
-
-<div class="theme-box">
-
-    <div class="theme-title">
-
-        <i class="bi bi-palette-fill me-2"></i>
-
-        Tampilan
-
-    </div>
-
-    <div class="theme-switch">
-
-        <i class="bi bi-sun-fill sun-icon"></i>
-
-        <label class="switch">
-
-            <input
-                type="checkbox"
-                id="themeToggle">
-
-            <span class="slider"></span>
-
-        </label>
-
-        <i class="bi bi-moon-stars-fill moon-icon"></i>
-
-    </div>
-
-</div>
-
-        <!-- ================= PROFILE ================= -->
-    
-        <div class="profile-box">
-    
-            <div class="d-flex align-items-center">
-    
-                @if(Auth::user()->photo)
-    
-                <img
-                src="{{ asset('storage/' . Auth::user()->photo) }}"
-                alt="Foto profil {{ Auth::user()->name }}"
-                onerror="this.onerror=null;this.src='{{ asset('images/profile.png') }}';"
-                style="width:42px;height:42px;border-radius:50%;object-fit:cover;">
-    
-                @else
-    
-                    <img
-                    src="{{ asset('images/profile.png') }}"
-                    alt="Foto profil default">
-    
-                @endif
-    
-                <div class="ms-3">
-    
-                    <strong>
-    
-                        {{ Auth::user()->name }}
-    
-                    </strong>
-    
-                    <small>
-    
-                        ● {{ Auth::user()->role_id==1 ? 'Administrator' : 'Pegawai' }}
-    
-                    </small>
-    
-                </div>
-    
-            </div>
-    
+        <div class="theme-switch">
+            <i class="bi bi-sun-fill sun-icon"></i>
+            <label class="switch">
+                <input type="checkbox" id="themeToggle">
+                <span class="slider"></span>
+            </label>
+            <i class="bi bi-moon-stars-fill moon-icon"></i>
         </div>
-    
     </div>
+    
+    <!-- ================= PROFILE ================= -->
+    <div class="profile-box">
+        <div class="d-flex align-items-center">
+            <img src="{{ $avatarUrl }}"
+                 alt="Foto profil {{ $authUser->name ?? 'Pengguna' }}"
+                 onerror="this.onerror=null;this.src='{{ asset('images/profile.png') }}';"
+                 style="width:42px;height:42px;border-radius:50%;object-fit:cover;">
+            <div class="ms-3">
+                <strong>{{ $authUser->name ?? 'Pengguna' }}</strong>
+                <small>● {{ $roleLabel }}</small>
+            </div>
+        </div>
+    </div>
+    
+    </div> <!-- penutup container sidebar -->
     
     <!-- ==========================================================
     MAIN CONTENT
     =========================================================== -->
-    
     <div class="main-content" id="mainContent">
-
-<!-- =====================================================
-TOPBAR
-====================================================== -->
-
-<div class="topbar">
-
-    <button class="menu-toggle d-lg-none" id="menuToggle">
-        <i class="bi bi-list"></i>
-    </button>
-    <!-- ================= LEFT ================= -->
-
-    <div>
-
-        <h3 class="page-title mb-1">
-            @yield('page-title','Dashboard')
-        </h3>
-        
-        <nav>
-            <ol class="breadcrumb mb-0">
-        
-                <li class="breadcrumb-item">
-                    <a href="{{ route('dashboard') }}">
-                        Dashboard
-                    </a>
-                </li>
-        
-                <li class="breadcrumb-item active">
-                    @yield('page-title','Dashboard')
-                </li>
-        
-            </ol>
-        </nav>
-
-    </div>
-
-    <!-- ================= RIGHT ================= -->
-
-    <div class="d-flex align-items-center ms-auto">
-
-        @php
-
-        $count=\App\Models\Notification::where('user_id',Auth::id())
-                ->where('is_read',0)
-                ->count();
-
-        $notifications=\App\Models\Notification::where('user_id',Auth::id())
-                        ->latest()
-                        ->take(5)
-                        ->get();
-
-        @endphp
-
-        <!-- NOTIFICATION -->
-
-        <div class="dropdown me-3">
-
-            <button
-
-            class="btn btn-light rounded-circle position-relative"
-
-            style="width:50px;
-            height:50px;
-            border:1px solid #c6ddf0;
-            box-shadow:0 5px 15px rgba(0,56,68,.08);"
-
-                data-bs-toggle="dropdown">
-
-                <i class="bi bi-bell fs-5"></i>
-
-                @if($count)
-
-                <span
-
-                    class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
-
-                    {{ $count }}
-
-                </span>
-
-                @endif
-
-            </button>
-
-            <div class="dropdown-menu dropdown-menu-end p-0 shadow border-0"
-
-                 style="width:360px;border-radius:18px;overflow:hidden;">
-
-                <div
-
-                    class="p-3 text-white"
-
-                    style="background:var(--gradient);">
-
-                    <h6 class="mb-0 fw-bold">
-
-                        <i class="bi bi-bell-fill me-2"></i>
-
-                        Notifikasi
-
-                    </h6>
-
-                </div>
-
-                @forelse($notifications as $item)
-
-                @php
-
-            if($item->jenis == 'surat'){
-
-                $url = route('suratmasuk.show', $item->reference_id);
-
-            }elseif($item->jenis == 'agenda' && $item->reference_id){
-
-                $url = route('agenda.show', $item->reference_id);
-
-            }else{
-
-                $url = route('notifications.index');
-
-            }
-
-        @endphp
-
-        <a href="{{ $url }}"
-        class="dropdown-item py-3 border-bottom">
-
-                    <div class="fw-semibold">
-
-                        {{ $item->judul }}
-
-                    </div>
-
-                    <small class="text-muted d-block">
-
-                        {{ $item->pesan }}
-
-                    </small>
-
-                    <small class="text-secondary">
-
-                        {{ $item->created_at->diffForHumans() }}
-
-                    </small>
-
-                </a>
-
-                @empty
-
-                <div class="text-center p-4 text-muted">
-
-                    <i class="bi bi-bell-slash fs-1"></i>
-
-                    <br>
-
-                    Belum ada notifikasi
-
-                </div>
-
-                @endforelse
-
-                <div class="text-center">
-
-                    <a
-
-                        href="{{ route('notifications.index') }}"
-
-                        class="dropdown-item fw-bold">
-
-                        Lihat Semua
-
-                    </a>
-
-                </div>
-
-            </div>
-
-        </div>
-
-        <!-- PROFILE -->
-
-        <div class="dropdown">
-
-            <button
-
-            class="btn bg-white px-3"
-
-            style="
-            border-radius:50px;
-            border:1px solid #c6ddf0;
-            box-shadow:0 5px 18px rgba(0,56,68,.08);
-            "
-
-                data-bs-toggle="dropdown">
-
-                <div class="d-flex align-items-center">
-
-                    @if(Auth::user()->photo)
-
-
-                    <img
-    src="{{ asset('storage/' . Auth::user()->photo) }}"
-    alt="Foto profil {{ Auth::user()->name }}"
-    onerror="this.onerror=null;this.src='{{ asset('images/profile.png') }}';"
-    style="width:42px;height:42px;border-radius:50%;object-fit:cover;">
-
-                    @else
-
-                    <img
-
-                        src="{{ asset('images/profile.png') }}"
-                        alt="Foto profil default"
-
-                        style="width:42px;height:42px;border-radius:50%;">
-
-                    @endif
-
-                    <div class="ms-3 text-start">
-
-                        <div class="fw-bold">
-
-                            {{ Auth::user()->name }}
-
-                        </div>
-
-                        <small class="text-muted">
-
-                            {{ Auth::user()->role_id==1 ? 'Administrator' : 'Pegawai' }}
-
-                        </small>
-
-                    </div>
-
-                    <i class="bi bi-chevron-down ms-3"></i>
-
-                </div>
-
-            </button>
-
-            <ul
-
-                class="dropdown-menu dropdown-menu-end shadow border-0"
-
-                style="border-radius:18px;">
-
-                <li>
-
-                    <a
-
-                        class="dropdown-item"
-
-                        href="{{ route('profile.edit') }}">
-
-                        <i class="bi bi-person-circle me-2"></i>
-
-                        Profil Saya
-
-                    </a>
-
-                </li>
-
-                <li>
-
-                    <hr class="dropdown-divider">
-
-                </li>
-
-                <li>
-
-                    <form
-
-                        method="POST"
-
-                        action="{{ route('logout') }}">
-
-                        @csrf
-
-                        <button
-
-                            class="dropdown-item">
-
-                            <i class="bi bi-box-arrow-right me-2"></i>
-
-                            Logout
-
-                        </button>
-
-                    </form>
-
-                </li>
-
-            </ul>
-
-        </div>
-
-    </div>
-
-</div>
-
-<!-- =====================================================
-CONTENT
-====================================================== -->
-    <div class="page-header">
-
-        <div class="d-flex">
     
+        <!-- =====================================================
+        TOPBAR
+        ====================================================== -->
+        <div class="topbar">
+            <button class="menu-toggle d-lg-none" id="menuToggle">
+                <i class="bi bi-list"></i>
+            </button>
+    
+            <!-- ================= LEFT ================= -->
             <div>
-    
-                <h2>
-    
-                    @yield('page-title','Dashboard')
-    
-                </h2>
-    
-                <p>
-    
-                    @yield('page-description','Selamat datang di Sistem E-Arsip Kecamatan Mandalajati')
-    
-                </p>
-    
+                <h3 class="page-title mb-1">
+                    @yield('page-title', 'Dashboard')
+                </h3>
+                <nav>
+                    <ol class="breadcrumb mb-0">
+                        <li class="breadcrumb-item">
+                            <a href="{{ route('dashboard') }}">Dashboard</a>
+                        </li>
+                        <li class="breadcrumb-item active">
+                            @yield('page-title', 'Dashboard')
+                        </li>
+                    </ol>
+                </nav>
             </div>
     
-            <div class="page-header-icon">
+            <!-- ================= RIGHT ================= -->
+            <div class="d-flex align-items-center ms-auto">
+                @php
+                    $notifQuery = \App\Models\Notification::where('user_id', Auth::id());
+                    $count = (clone $notifQuery)->where('is_read', 0)->count();
+                    $notifications = (clone $notifQuery)->latest()->take(5)->get();
+                @endphp
     
-                @yield('page-icon')
+                <!-- NOTIFICATION -->
+                <div class="dropdown me-3">
+                    <button class="btn btn-light rounded-circle position-relative"
+                            style="width:50px;height:50px;border:1px solid #c6ddf0;box-shadow:0 5px 15px rgba(0,56,68,.08);"
+                            data-bs-toggle="dropdown">
+                        <i class="bi bi-bell fs-5"></i>
+                        @if($count)
+                            <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+                                {{ $count }}
+                            </span>
+                        @endif
+                    </button>
     
+                    <div class="dropdown-menu dropdown-menu-end p-0 shadow border-0"
+                         style="width:360px;border-radius:18px;overflow:hidden;">
+                        <div class="p-3 text-white" style="background:var(--gradient);">
+                            <h6 class="mb-0 fw-bold">
+                                <i class="bi bi-bell-fill me-2"></i>
+                                Notifikasi
+                            </h6>
+                        </div>
+    
+                        @forelse($notifications as $item)
+                            @php
+                                if ($item->jenis === 'surat' && $item->reference_id) {
+                                    $url = route('suratmasuk.show', $item->reference_id);
+                                } elseif ($item->jenis === 'agenda' && $item->reference_id) {
+                                    $url = route('agenda.show', $item->reference_id);
+                                } else {
+                                    $url = route('notifications.index');
+                                }
+                            @endphp
+                            <a href="{{ $url }}" class="dropdown-item py-3 border-bottom">
+                                <div class="fw-semibold">{{ $item->judul }}</div>
+                                <small class="text-muted d-block">{{ $item->pesan }}</small>
+                                <small class="text-secondary">{{ optional($item->created_at)->diffForHumans() }}</small>
+                            </a>
+                        @empty
+                            <div class="text-center p-4 text-muted">
+                                <i class="bi bi-bell-slash fs-1"></i><br>
+                                Belum ada notifikasi
+                            </div>
+                        @endforelse
+    
+                        <div class="text-center">
+                            <a href="{{ route('notifications.index') }}" class="dropdown-item fw-bold">
+                                Lihat Semua
+                            </a>
+                        </div>
+                    </div>
+                </div>
+    
+                <!-- PROFILE -->
+                <div class="dropdown">
+                    <button class="btn bg-white px-3"
+                            style="border-radius:50px;border:1px solid #c6ddf0;box-shadow:0 5px 18px rgba(0,56,68,.08);"
+                            data-bs-toggle="dropdown">
+                        <div class="d-flex align-items-center">
+                            <img src="{{ $avatarUrl }}"
+                                 alt="Foto profil {{ $authUser->name ?? 'Pengguna' }}"
+                                 onerror="this.onerror=null;this.src='{{ asset('images/profile.png') }}';"
+                                 style="width:42px;height:42px;border-radius:50%;object-fit:cover;">
+                            <div class="ms-3 text-start">
+                                <div class="fw-bold">{{ $authUser->name ?? 'Pengguna' }}</div>
+                                <small class="text-muted">{{ $roleLabel }}</small>
+                            </div>
+                            <i class="bi bi-chevron-down ms-3"></i>
+                        </div>
+                    </button>
+    
+                    <ul class="dropdown-menu dropdown-menu-end shadow border-0" style="border-radius:18px;">
+                        <li>
+                            <a class="dropdown-item" href="{{ route('profile.edit') }}">
+                                <i class="bi bi-person-circle me-2"></i>
+                                Profil Saya
+                            </a>
+                        </li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <form method="POST" action="{{ route('logout') }}">
+                                @csrf
+                                <button type="submit" class="dropdown-item">
+                                    <i class="bi bi-box-arrow-right me-2"></i>
+                                    Logout
+                                </button>
+                            </form>
+                        </li>
+                    </ul>
+                </div>
             </div>
-    
         </div>
     
+        <!-- =====================================================
+        CONTENT
+        ====================================================== -->
+        <div class="page-header">
+            <div class="d-flex">
+                <div>
+                    <h2>@yield('page-title', 'Dashboard')</h2>
+                    <p>@yield('page-description', 'Selamat datang di Sistem E-Arsip Kecamatan Mandalajati')</p>
+                </div>
+                <div class="page-header-icon">
+                    @yield('page-icon')
+                </div>
+            </div>
+        </div>
+    
+        @yield('content')
     </div>
-
-    @yield('content')
-</div>
 
 <!-- JQuery -->
 <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
