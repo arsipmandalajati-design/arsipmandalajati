@@ -607,10 +607,36 @@ height:auto;
             </div>
         </div>
     </div>
-    
+
+    <!-- HEADER ROLE INFO -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 mt-3">
+        <div>
+            <h4 class="fw-bold mb-0">Dashboard E-Arsip</h4>
+            <small class="text-muted">
+                Masuk sebagai: <strong>{{ Auth::user()->name }}</strong>
+                @switch(Auth::user()->role_id)
+                    @case(1)
+                        <span class="badge bg-danger ms-1">Admin IT</span>
+                        @break
+                    @case(2)
+                        <span class="badge bg-primary ms-1">Camat</span>
+                        @break
+                    @case(3)
+                        <span class="badge bg-success ms-1">Kasubag</span>
+                        @break
+                    @case(4)
+                        <span class="badge bg-warning text-dark ms-1">Kasi Seksi</span>
+                        @break
+                    @default
+                        <span class="badge bg-secondary ms-1">Pegawai</span>
+                @endswitch
+            </small>
+        </div>
+    </div>
+
     @yield('content')
 
-    <!-- STATS CARDS (Data Arsip card removed) -->
+    <!-- STATS CARDS -->
     <div class="row g-4">
 
         <!-- Surat Masuk -->
@@ -622,9 +648,9 @@ height:auto;
                 <div class="stat-title">
                     Surat Masuk
                 </div>
-                <div class="stat-number counter" data-target="{{ $totalSuratMasuk }}">
-                   0
-               </div>
+                <div class="stat-number counter" data-target="{{ $totalSuratMasuk ?? 0 }}">
+                    0
+                </div>
                 <div class="stat-footer">
                     Total Surat Masuk
                 </div>
@@ -640,7 +666,7 @@ height:auto;
                 <div class="stat-title">
                     Surat Keluar
                 </div>
-                <div class="stat-number counter" data-target="{{ $totalSuratKeluar }}">
+                <div class="stat-number counter" data-target="{{ $totalSuratKeluar ?? 0 }}">
                     0
                 </div>
                 <div class="stat-footer">
@@ -658,7 +684,7 @@ height:auto;
                 <div class="stat-title">
                     Agenda
                 </div>
-                <div class="stat-number counter" data-target="{{ $totalAgenda }}">
+                <div class="stat-number counter" data-target="{{ $totalAgenda ?? 0 }}">
                     0
                 </div>
                 <div class="stat-footer">
@@ -668,7 +694,7 @@ height:auto;
         </div>
 
         @if(Auth::user()->role_id == 1)
-        <!-- User -->
+        <!-- User (Khusus Admin IT) -->
         <div class="col-lg-4 col-md-6">
             <div class="stat-card">
                 <div class="stat-icon bg-danger-soft">
@@ -677,7 +703,7 @@ height:auto;
                 <div class="stat-title">
                     Data User
                 </div>
-                <div class="stat-number counter" data-target="{{ $totalUser }}">
+                <div class="stat-number counter" data-target="{{ $totalUser ?? 0 }}">
                     0
                 </div>
                 <div class="stat-footer">
@@ -686,7 +712,7 @@ height:auto;
             </div>
         </div>
 
-        <!-- Pejabat -->
+        <!-- Pejabat (Khusus Admin IT) -->
         <div class="col-lg-4 col-md-6">
             <div class="stat-card">
                 <div class="stat-icon bg-dark-soft">
@@ -695,7 +721,7 @@ height:auto;
                 <div class="stat-title">
                     Data Pejabat
                 </div>
-                <div class="stat-number counter" data-target="{{ $totalPejabat }}">
+                <div class="stat-number counter" data-target="{{ $totalPejabat ?? 0 }}">
                     0
                 </div>
                 <div class="stat-footer">
@@ -705,8 +731,34 @@ height:auto;
         </div>
         @endif
 
+        @if(in_array(Auth::user()->role_id, [2, 3, 4]))
+        <!-- Card Disposisi (Khusus Camat, Kasubag, Kasi) -->
+        <div class="col-lg-4 col-md-6">
+            <div class="stat-card">
+                <div class="stat-icon bg-info-soft">
+                    <i class="bi bi-arrow-left-right"></i>
+                </div>
+                <div class="stat-title">
+                    Disposisi
+                </div>
+                <div class="stat-number counter" data-target="{{ $totalDisposisi ?? 0 }}">
+                    0
+                </div>
+                <div class="stat-footer">
+                    @if(Auth::user()->role_id == 2)
+                        Menunggu Disposisi Camat
+                    @elseif(Auth::user()->role_id == 3)
+                        Disposisi Diproses Kasubag
+                    @else
+                        Disposisi Masuk Seksi
+                    @endif
+                </div>
+            </div>
+        </div>
+        @endif
+
     </div>
-    
+
     <br>
 
     <!-- AGENDA & PENGINGAT SECTION -->
@@ -714,7 +766,7 @@ height:auto;
 
         <!-- Agenda Terbaru -->
         <div class="col-lg-7 mb-4">
-            <div class="card border-0 shadow-sm rounded-4">
+            <div class="card border-0 shadow-sm rounded-4 h-100">
                 <div class="card-header bg-white">
                     <h5 class="fw-bold mb-0">
                         <i class="bi bi-calendar-event me-2 text-primary"></i>
@@ -732,7 +784,7 @@ height:auto;
                                 </tr>
                             </thead>
                             <tbody>
-                                @forelse($agendaTerbaru as $agenda)
+                                @forelse($agendaTerbaru ?? [] as $agenda)
                                 <tr>
                                     <td>{{ $agenda->nama_kegiatan }}</td>
                                     <td>{{ \Carbon\Carbon::parse($agenda->tanggal)->format('d M Y') }}</td>
@@ -757,30 +809,30 @@ height:auto;
         </div>
 
         <!-- Pengingat -->
-        <div class="col-lg-5">
-            <div class="card border-0 shadow-sm rounded-4">
+        <div class="col-lg-5 mb-4">
+            <div class="card border-0 shadow-sm rounded-4 h-100">
                 <div class="card-header bg-white">
                     <h5 class="fw-bold mb-0">
                         🔔 Pengingat
                     </h5>
                 </div>
                 <div class="card-body">
-                    
+
                     <!-- Surat Masuk Belum Diverifikasi -->
                     <div class="alert alert-warning mb-3">
                         <div class="d-flex justify-content-between align-items-center">
                             <span>Surat Masuk belum diverifikasi</span>
-                            <span class="badge bg-warning text-dark fs-6">{{ $belumVerifikasi }}</span>
+                            <span class="badge bg-warning text-dark fs-6">{{ $belumVerifikasi ?? 0 }}</span>
                         </div>
                     </div>
-                    
+
                     <!-- Surat Keluar Menunggu ACC -->
                     <div class="alert alert-info mb-3">
                         <div class="d-flex justify-content-between align-items-center">
                             <span>Surat Keluar menunggu ACC</span>
-                            <span class="badge bg-info text-dark fs-6">{{ $suratKeluarPending->count() }}</span>
+                            <span class="badge bg-info text-dark fs-6">{{ isset($suratKeluarPending) ? $suratKeluarPending->count() : 0 }}</span>
                         </div>
-                        @if($suratKeluarPending->count() > 0)
+                        @if(isset($suratKeluarPending) && $suratKeluarPending->count() > 0)
                             <ul class="mt-2 mb-0 ps-3 small text-dark">
                                 @foreach($suratKeluarPending as $sk)
                                     <li>{{ $sk->perihal ?? $sk->nomor_surat }}</li>
@@ -788,14 +840,14 @@ height:auto;
                             </ul>
                         @endif
                     </div>
-                    
+
                     <!-- Agenda Belum Dibuat Laporan / Notulen -->
                     <div class="alert alert-danger mb-0">
                         <div class="d-flex justify-content-between align-items-center">
                             <span>Agenda belum dibuat laporan</span>
-                            <span class="badge bg-danger fs-6">{{ $agendaBelumLaporan->count() }}</span>
+                            <span class="badge bg-danger fs-6">{{ isset($agendaBelumLaporan) ? $agendaBelumLaporan->count() : 0 }}</span>
                         </div>
-                        @if($agendaBelumLaporan->count() > 0)
+                        @if(isset($agendaBelumLaporan) && $agendaBelumLaporan->count() > 0)
                             <ul class="mt-2 mb-0 ps-3 small text-dark">
                                 @foreach($agendaBelumLaporan as $ag)
                                     <li>{{ $ag->nama_kegiatan }}</li>
@@ -803,11 +855,11 @@ height:auto;
                             </ul>
                         @endif
                     </div>
-                    
+
                 </div>
             </div>
         </div>
-        
+
     </div>
 
     <!-- AKTIVITAS & NOTIFIKASI -->
@@ -839,7 +891,7 @@ height:auto;
                 </div>
             </div>
         </div>
-        
+
         <div class="col-lg-6 mb-4">
             <div class="card border-0 shadow-sm rounded-4 h-100">
                 <div class="card-header bg-white fw-bold">
@@ -850,12 +902,33 @@ height:auto;
                 </div>
             </div>
         </div>
-        
+
     </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
+    document.addEventListener("DOMContentLoaded", () => {
+        const counters = document.querySelectorAll('.counter');
+        const speed = 100;
+
+        counters.forEach(counter => {
+            const updateCount = () => {
+                const target = +counter.getAttribute('data-target');
+                const count = +counter.innerText;
+                const inc = Math.max(1, Math.ceil(target / speed));
+
+                if (count < target) {
+                    counter.innerText = Math.min(target, count + inc);
+                    setTimeout(updateCount, 20);
+                } else {
+                    counter.innerText = target;
+                }
+            };
+            updateCount();
+        });
+    });
+</script>
 
 document.querySelectorAll('.counter').forEach(counter=>{
 
