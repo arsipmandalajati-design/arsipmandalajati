@@ -50,8 +50,10 @@ Kecamatan Mandalajati.
                     <div class="col-md-6">
                         <label class="form-label fw-bold">Hak Akses Sistem (Role)</label>
                         <select name="role" class="form-select" required>
-                            <option value="Pegawai" {{ old('role') == 'Pegawai' ? 'selected' : '' }}>Pegawai</option>
-                            <option value="Admin" {{ old('role') == 'Admin' ? 'selected' : '' }}>Admin</option>
+                            <option value="Admin" {{ old('role') == 'Admin' ? 'selected' : '' }}>Admin IT</option>
+                            <option value="Camat" {{ old('role') == 'Camat' ? 'selected' : '' }}>Camat</option>
+                            <option value="Kasubag/Kasi" {{ old('role') == 'Kasubag/Kasi' ? 'selected' : '' }}>Kasubag/Kasi</option>
+                            <option value="Petugas" {{ old('role') == 'Petugas' ? 'selected' : '' }}>Petugas</option>
                         </select>
                     </div>
                 </div>
