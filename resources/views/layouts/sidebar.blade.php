@@ -2,7 +2,7 @@
     $user = auth()->user();
     $roleId = (int) ($user->role_id ?? 0);
     $isAdmin = $roleId === 1 || ($user->role ?? null) === 'admin';
-    $canSeeLaporan = in_array($roleId, [1, 2, 3], true); // Admin IT, Camat, Kasubag
+    $canSeeLaporan = in_array($roleId, [1, 2, 3], true);
 @endphp
 
 <div class="sidebar">
@@ -16,7 +16,7 @@
     <!-- MENU -->
     <div class="sidebar-menu">
 
-        {{-- Dashboard (Semua role) --}}
+        {{-- Dashboard --}}
         <a href="{{ route('dashboard') }}" class="{{ request()->routeIs('dashboard') ? 'active' : '' }}">
             <span>
                 <i class="bi bi-grid"></i>
@@ -24,7 +24,7 @@
             </span>
         </a>
 
-        {{-- ================= MASTER DATA (HANYA ADMIN IT) ================= --}}
+        {{-- MASTER DATA (Hanya Admin IT) --}}
         @if($isAdmin)
             <a class="dropdown-toggle {{ request()->routeIs('users.*', 'pejabat.*', 'kodearsip.*', 'arsip.*') ? '' : 'collapsed' }}"
                data-bs-toggle="collapse"
@@ -63,7 +63,7 @@
             </div>
         @endif
 
-        {{-- ================= SURAT ================= --}}
+        {{-- SURAT --}}
         <a class="d-flex justify-content-between align-items-center {{ request()->routeIs('suratmasuk.*', 'suratkeluar.*') ? '' : 'collapsed' }}"
            data-bs-toggle="collapse"
            href="#suratMenu"
@@ -90,7 +90,7 @@
 
         </div>
 
-        {{-- Agenda (Semua role) --}}
+        {{-- Agenda --}}
         <a href="{{ route('agenda.index') }}" class="{{ request()->routeIs('agenda.*') ? 'active' : '' }}">
             <span>
                 <i class="bi bi-calendar-event"></i>
@@ -98,7 +98,7 @@
             </span>
         </a>
 
-        {{-- Laporan (Admin IT, Camat, Kasubag) --}}
+        {{-- Laporan --}}
         @if($canSeeLaporan)
             <a href="{{ route('laporan.index') }}" class="{{ request()->routeIs('laporan.*') ? 'active' : '' }}">
                 <span>
