@@ -84,6 +84,11 @@ Kecamatan Mandalajati.
                     <a href="{{ route('users.index') }}" class="btn btn-secondary px-4">Batal</a>
                     <button type="submit" class="btn btn-primary px-4">Perbarui Data</button>
                 </div>
+                
+                <div class="d-flex justify-content-end gap-2 mt-4">
+                    <a href="{{ route('users.index') }}" class="btn btn-secondary px-4">Batal</a>
+                    <button type="submit" class="btn btn-primary px-4">Simpan Data</button>
+                </div>
             </form>
         </div>
     </div>

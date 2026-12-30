@@ -584,6 +584,19 @@ height:auto;
 }
 </style>
 
+@php
+    $user = Auth::user();
+    $roleId = $user->role_id ?? 0;
+
+    $roleMeta = match ($roleId) {
+        1 => ['label' => 'Admin IT', 'badge' => 'bg-danger', 'focus' => 'Kelola user, pejabat, sistem, dan monitoring arsip'],
+        2 => ['label' => 'Camat', 'badge' => 'bg-primary', 'focus' => 'ACC surat keluar, disposisi, dan pantau agenda'],
+        3 => ['label' => 'Kasubag', 'badge' => 'bg-success', 'focus' => 'Verifikasi surat, alur disposisi, dan rekap administrasi'],
+        4 => ['label' => 'Kasi Seksi', 'badge' => 'bg-warning text-dark', 'focus' => 'Tindak lanjut disposisi dan arsip seksi'],
+        default => ['label' => 'Pegawai', 'badge' => 'bg-secondary', 'focus' => 'Akses E-Arsip Kecamatan Mandalajati'],
+    };
+@endphp
+
 <div class="dashboard-wrapper">
 
     <!-- RUNNING TEXT / BANNER -->
@@ -608,155 +621,104 @@ height:auto;
         </div>
     </div>
 
-    <!-- HEADER ROLE INFO -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 mt-3">
+    <!-- HEADER ROLE & AKSI CEPAT -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 mt-3">
         <div>
             <h4 class="fw-bold mb-0">Dashboard E-Arsip</h4>
             <small class="text-muted">
-                Masuk sebagai: <strong>{{ Auth::user()->name }}</strong>
-                @switch(Auth::user()->role_id)
-                    @case(1)
-                        <span class="badge bg-danger ms-1">Admin IT</span>
-                        @break
-                    @case(2)
-                        <span class="badge bg-primary ms-1">Camat</span>
-                        @break
-                    @case(3)
-                        <span class="badge bg-success ms-1">Kasubag</span>
-                        @break
-                    @case(4)
-                        <span class="badge bg-warning text-dark ms-1">Kasi Seksi</span>
-                        @break
-                    @default
-                        <span class="badge bg-secondary ms-1">Pegawai</span>
-                @endswitch
+                {{ $user->name ?? 'Pengguna' }}
+                <span class="badge {{ $roleMeta['badge'] }} ms-1">{{ $roleMeta['label'] }}</span>
+                <span class="ms-1">• {{ $roleMeta['focus'] }}</span>
             </small>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            @if($roleId === 1)
+                <a href="{{ url('/users') }}" class="btn btn-sm btn-dark">Kelola User</a>
+                <a href="{{ url('/pejabat') }}" class="btn btn-sm btn-outline-dark">Data Pejabat</a>
+            @elseif($roleId === 2)
+                <a href="{{ url('/disposisi') }}" class="btn btn-sm btn-primary">Disposisi Camat</a>
+                <a href="{{ url('/suratkeluar') }}" class="btn btn-sm btn-outline-primary">ACC Surat Keluar</a>
+            @elseif($roleId === 3)
+                <a href="{{ url('/suratmasuk/create') }}" class="btn btn-sm btn-success">+ Surat Masuk</a>
+                <a href="{{ url('/suratkeluar/create') }}" class="btn btn-sm btn-outline-success">+ Surat Keluar</a>
+            @elseif($roleId === 4)
+                <a href="{{ url('/disposisi') }}" class="btn btn-sm btn-warning text-dark">Disposisi Seksi</a>
+                <a href="{{ url('/suratmasuk') }}" class="btn btn-sm btn-outline-secondary">Arsip Seksi</a>
+            @endif
         </div>
     </div>
 
     @yield('content')
 
-    <!-- STATS CARDS -->
+    <!-- STATS CARDS (DINAMIS PER ROLE) -->
     <div class="row g-4">
-
-        <!-- Surat Masuk -->
         <div class="col-lg-4 col-md-6">
             <div class="stat-card">
-                <div class="stat-icon bg-primary-soft">
-                    <i class="bi bi-envelope-fill"></i>
-                </div>
-                <div class="stat-title">
-                    Surat Masuk
-                </div>
-                <div class="stat-number counter" data-target="{{ $totalSuratMasuk ?? 0 }}">
-                    0
-                </div>
+                <div class="stat-icon bg-primary-soft"><i class="bi bi-envelope-fill"></i></div>
+                <div class="stat-title">Surat Masuk</div>
+                <div class="stat-number counter" data-target="{{ $totalSuratMasuk ?? 0 }}">0</div>
                 <div class="stat-footer">
-                    Total Surat Masuk
+                    {{ $roleId === 4 ? 'Surat Masuk Seksi' : 'Total Surat Masuk' }}
                 </div>
             </div>
         </div>
 
-        <!-- Surat Keluar -->
         <div class="col-lg-4 col-md-6">
             <div class="stat-card">
-                <div class="stat-icon bg-success-soft">
-                    <i class="bi bi-send-fill"></i>
-                </div>
-                <div class="stat-title">
-                    Surat Keluar
-                </div>
-                <div class="stat-number counter" data-target="{{ $totalSuratKeluar ?? 0 }}">
-                    0
-                </div>
+                <div class="stat-icon bg-success-soft"><i class="bi bi-send-fill"></i></div>
+                <div class="stat-title">Surat Keluar</div>
+                <div class="stat-number counter" data-target="{{ $totalSuratKeluar ?? 0 }}">0</div>
                 <div class="stat-footer">
-                    Total Surat Keluar
+                    {{ $roleId === 2 ? 'Menunggu / Riwayat ACC' : 'Total Surat Keluar' }}
                 </div>
             </div>
         </div>
 
-        <!-- Agenda -->
         <div class="col-lg-4 col-md-6">
             <div class="stat-card">
-                <div class="stat-icon bg-warning-soft">
-                    <i class="bi bi-calendar-event-fill"></i>
-                </div>
-                <div class="stat-title">
-                    Agenda
-                </div>
-                <div class="stat-number counter" data-target="{{ $totalAgenda ?? 0 }}">
-                    0
-                </div>
-                <div class="stat-footer">
-                    Agenda Kegiatan
-                </div>
+                <div class="stat-icon bg-warning-soft"><i class="bi bi-calendar-event-fill"></i></div>
+                <div class="stat-title">Agenda</div>
+                <div class="stat-number counter" data-target="{{ $totalAgenda ?? 0 }}">0</div>
+                <div class="stat-footer">Agenda Kegiatan</div>
             </div>
         </div>
 
-        @if(Auth::user()->role_id == 1)
-        <!-- User (Khusus Admin IT) -->
-        <div class="col-lg-4 col-md-6">
-            <div class="stat-card">
-                <div class="stat-icon bg-danger-soft">
-                    <i class="bi bi-people-fill"></i>
-                </div>
-                <div class="stat-title">
-                    Data User
-                </div>
-                <div class="stat-number counter" data-target="{{ $totalUser ?? 0 }}">
-                    0
-                </div>
-                <div class="stat-footer">
-                    Total Pengguna
+        @if(in_array($roleId, [2, 3, 4]))
+            <div class="col-lg-4 col-md-6">
+                <div class="stat-card">
+                    <div class="stat-icon bg-info-soft"><i class="bi bi-arrow-left-right"></i></div>
+                    <div class="stat-title">Disposisi</div>
+                    <div class="stat-number counter" data-target="{{ $totalDisposisi ?? 0 }}">0</div>
+                    <div class="stat-footer">
+                        @if($roleId === 2) Perlu Arahan Camat
+                        @elseif($roleId === 3) Diteruskan / Diproses
+                        @else Tugas Masuk Seksi
+                        @endif
+                    </div>
                 </div>
             </div>
-        </div>
-
-        <!-- Pejabat (Khusus Admin IT) -->
-        <div class="col-lg-4 col-md-6">
-            <div class="stat-card">
-                <div class="stat-icon bg-dark-soft">
-                    <i class="bi bi-person-badge-fill"></i>
-                </div>
-                <div class="stat-title">
-                    Data Pejabat
-                </div>
-                <div class="stat-number counter" data-target="{{ $totalPejabat ?? 0 }}">
-                    0
-                </div>
-                <div class="stat-footer">
-                    Data Pejabat Kecamatan
-                </div>
-            </div>
-        </div>
         @endif
 
-        @if(in_array(Auth::user()->role_id, [2, 3, 4]))
-        <!-- Card Disposisi (Khusus Camat, Kasubag, Kasi) -->
-        <div class="col-lg-4 col-md-6">
-            <div class="stat-card">
-                <div class="stat-icon bg-info-soft">
-                    <i class="bi bi-arrow-left-right"></i>
-                </div>
-                <div class="stat-title">
-                    Disposisi
-                </div>
-                <div class="stat-number counter" data-target="{{ $totalDisposisi ?? 0 }}">
-                    0
-                </div>
-                <div class="stat-footer">
-                    @if(Auth::user()->role_id == 2)
-                        Menunggu Disposisi Camat
-                    @elseif(Auth::user()->role_id == 3)
-                        Disposisi Diproses Kasubag
-                    @else
-                        Disposisi Masuk Seksi
-                    @endif
+        @if($roleId === 1)
+            <div class="col-lg-4 col-md-6">
+                <div class="stat-card">
+                    <div class="stat-icon bg-danger-soft"><i class="bi bi-people-fill"></i></div>
+                    <div class="stat-title">Data User</div>
+                    <div class="stat-number counter" data-target="{{ $totalUser ?? 0 }}">0</div>
+                    <div class="stat-footer">Total Pengguna</div>
                 </div>
             </div>
-        </div>
-        @endif
 
+            <div class="col-lg-4 col-md-6">
+                <div class="stat-card">
+                    <div class="stat-icon bg-dark-soft"><i class="bi bi-person-badge-fill"></i></div>
+                    <div class="stat-title">Data Pejabat</div>
+                    <div class="stat-number counter" data-target="{{ $totalPejabat ?? 0 }}">0</div>
+                    <div class="stat-footer">Data Pejabat Kecamatan</div>
+                </div>
+            </div>
+        @endif
     </div>
 
     <br>
