@@ -621,34 +621,6 @@ height:auto;
         </div>
     </div>
 
-    <!-- HEADER ROLE & AKSI CEPAT -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 mt-3">
-        <div>
-            <h4 class="fw-bold mb-0">Dashboard E-Arsip</h4>
-            <small class="text-muted">
-                {{ $user->name ?? 'Pengguna' }}
-                <span class="badge {{ $roleMeta['badge'] }} ms-1">{{ $roleMeta['label'] }}</span>
-                <span class="ms-1">• {{ $roleMeta['focus'] }}</span>
-            </small>
-        </div>
-
-        <div class="d-flex flex-wrap gap-2">
-            @if($roleId === 1)
-                <a href="{{ url('/users') }}" class="btn btn-sm btn-dark">Kelola User</a>
-                <a href="{{ url('/pejabat') }}" class="btn btn-sm btn-outline-dark">Data Pejabat</a>
-            @elseif($roleId === 2)
-                <a href="{{ url('/disposisi') }}" class="btn btn-sm btn-primary">Disposisi Camat</a>
-                <a href="{{ url('/suratkeluar') }}" class="btn btn-sm btn-outline-primary">ACC Surat Keluar</a>
-            @elseif($roleId === 3)
-                <a href="{{ url('/suratmasuk/create') }}" class="btn btn-sm btn-success">+ Surat Masuk</a>
-                <a href="{{ url('/suratkeluar/create') }}" class="btn btn-sm btn-outline-success">+ Surat Keluar</a>
-            @elseif($roleId === 4)
-                <a href="{{ url('/disposisi') }}" class="btn btn-sm btn-warning text-dark">Disposisi Seksi</a>
-                <a href="{{ url('/suratmasuk') }}" class="btn btn-sm btn-outline-secondary">Arsip Seksi</a>
-            @endif
-        </div>
-    </div>
-
     @yield('content')
 
     <!-- STATS CARDS (DINAMIS PER ROLE) -->
